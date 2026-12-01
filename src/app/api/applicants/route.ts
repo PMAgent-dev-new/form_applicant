@@ -1,4 +1,4 @@
-import { driverSubmissionMemo, larkFieldText, larkNotificationSent, larkNotificationUpdate } from '@/lib/larkSubmissionState';
+import { driverSubmissionMemo, larkFieldText, larkNotificationSent, larkNotificationUpdate, NON_DRIVER_CONSENT_MEMO_WRITE } from '@/lib/larkSubmissionState';
 import { NextRequest, NextResponse } from 'next/server';
 import { restoreMarketingConsent } from '@/lib/marketing-consent-server';
 import { readMarketingConsent, marketingConsentMemo, marketingConsentFields, type MarketingConsentRecord } from '@/lib/marketing-consent';
@@ -143,9 +143,12 @@ export function resolveDirectBaseWrite(ctx: BaseWriteContext): DirectBaseWrite |
     const isInstructor = !ctx.isMechanicNewgrad && !ctx.isUdManufacturing && ctx.mechanicRole === 'instructor';
     // 経験者フォームの転職時期／資格は Base の専用 Select に保存する。1問目（転職意向）は専用の欄が無いので対応履歴メモに残す。
     // 新卒フォームの資格回答（通学コース）は従来どおり対応履歴メモに残す。
+    // 同意の記録は専用の列に書く。メモへは移行中（NON_DRIVER_CONSENT_MEMO_WRITE）だけ今までどおり書く。
+    const privacyRecord = ctx.privacyConsent ? privacyConsentMemo(ctx.privacyConsent) : undefined;
+    const marketingRecord = ctx.marketingConsent ? marketingConsentMemo(ctx.marketingConsent) : undefined;
     const memo = [
-      ctx.privacyConsent ? privacyConsentMemo(ctx.privacyConsent) : '',
-  ctx.marketingConsent ? marketingConsentMemo(ctx.marketingConsent) : '',
+      NON_DRIVER_CONSENT_MEMO_WRITE ? privacyRecord ?? '' : '',
+      NON_DRIVER_CONSENT_MEMO_WRITE ? marketingRecord ?? '' : '',
       ctx.udAdConsent ? udAdConsentMemo(ctx.udAdConsent) : '',
       ctx.isLaunchTest ? `${UD_TEST_MARKER}\n動作確認専用・実応募/広告成果の集計対象外・連絡禁止\nテスト実行日時: ${new Date(ctx.submittedAtMs).toISOString()}` : '',
       ctx.isUdManufacturing ? `[form_origin:ud_manufacturing]\n応募職種: 製造・組立\n応募求人: ${UD_JOB_LABEL}` : '',
@@ -203,6 +206,8 @@ export function resolveDirectBaseWrite(ctx: BaseWriteContext): DirectBaseWrite |
         LP_URL: ctx.pageUrl,
         '流入媒体（自動判定）': ctx.mediaName,
         submission_id: ctx.submissionId,
+        プライバシーポリシー同意記録: privacyRecord,
+        求人案内配信同意記録: marketingRecord,
         応募求人ID: ctx.appliedJobId,
         広告クリック求人ID: ctx.catalogJobId,
         広告クリック求人名: ctx.catalogJobName,

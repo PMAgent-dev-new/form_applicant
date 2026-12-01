@@ -1,4 +1,4 @@
-import { DRIVER_LEGACY_MEMO_WRITE } from '@/lib/larkSubmissionState';
+import { DRIVER_LEGACY_MEMO_WRITE, NON_DRIVER_CONSENT_MEMO_WRITE } from '@/lib/larkSubmissionState';
 import { describe, expect, it } from 'vitest';
 import { mapJobTimingLabel } from '@/app/components/application-form/utils/mapJobTimingLabel';
 import { resolveDirectBaseWrite, type BaseWriteContext } from './route';
@@ -222,11 +222,21 @@ describe('resolveDirectBaseWrite (truck)', () => {
     expect(target?.fields.求人案内配信同意記録).toBe(marketingConsentMemo(marketingConsent));
     expect(memo).toContain('転職時期:');
 
-    // 整備士DBは今回の対象外。同意の記録はこれまでどおり対応履歴メモに残す。
+    // 整備士DBも同意は専用の列に書く（2026-12-01）。メモへは移行中だけ書く。
     const mechanic = resolveDirectBaseWrite({ ...mechanicContext(), ...consentContext } as BaseWriteContext);
-    expect(String(mechanic?.fields.対応履歴メモ)).toContain(privacyConsentMemo(privacyConsent));
-    expect(String(mechanic?.fields.対応履歴メモ)).toContain(marketingConsentMemo(marketingConsent));
-    expect(mechanic?.fields).not.toHaveProperty('プライバシーポリシー同意記録');
+    expect(mechanic?.fields.プライバシーポリシー同意記録).toBe(privacyConsentMemo(privacyConsent));
+    expect(mechanic?.fields.求人案内配信同意記録).toBe(marketingConsentMemo(marketingConsent));
+    const mechanicMemo = String(mechanic?.fields.対応履歴メモ ?? '');
+    expect(mechanicMemo.includes(privacyConsentMemo(privacyConsent))).toBe(NON_DRIVER_CONSENT_MEMO_WRITE);
+    expect(mechanicMemo.includes(marketingConsentMemo(marketingConsent))).toBe(NON_DRIVER_CONSENT_MEMO_WRITE);
+    expect(mechanicMemo).not.toContain('[submission_id:');
+  });
+
+  it('整備士DBの同意以外のメモ（転職意向など）は残し、同意が無ければ専用の列を書かない', () => {
+    const target = resolveDirectBaseWrite(mechanicContext());
+    expect(target?.fields.プライバシーポリシー同意記録).toBeUndefined();
+    expect(target?.fields.求人案内配信同意記録).toBeUndefined();
+    expect(Object.keys(target?.fields ?? {})).toEqual(expect.arrayContaining(['プライバシーポリシー同意記録', '求人案内配信同意記録']));
   });
 
   // 求職者DB🚕 に「登録職種」列は存在せず、職種は関連フィールド「マスタ-応募職種」で持つ。
