@@ -12,9 +12,9 @@ export function larkNotificationSent(fields: Record<string, unknown>, submission
     && larkFieldText(fields['対応履歴メモ']).includes(`[lark_notified:${submissionId}]`));
 }
 
-// Phase 1: keep old readers working. Disable only after all production readers
-// support dedicated fields and all old in-flight requests have drained.
-export const DRIVER_LEGACY_MEMO_WRITE = true;
+// Phase 2 (2026-12-01): every production reader uses the dedicated fields, so
+// the driver memo no longer receives system markers. Legacy markers stay readable.
+export const DRIVER_LEGACY_MEMO_WRITE = false;
 export function driverSubmissionMemo(submissionId: string): string {
   return DRIVER_LEGACY_MEMO_WRITE && submissionId ? `[submission_id:${submissionId}]` : '';
 }
