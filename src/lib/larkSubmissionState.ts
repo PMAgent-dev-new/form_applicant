@@ -16,8 +16,8 @@ export function larkNotificationSent(fields: Record<string, unknown>, submission
 // the driver memo no longer receives system markers. Legacy markers stay readable.
 export const DRIVER_LEGACY_MEMO_WRITE = false;
 // 整備士DB・LIFT JOB DB の同意の記録（2026-12-01）。専用の列（プライバシーポリシー同意記録・求人案内配信同意記録）に書く。
-// 第1段階は対応履歴メモにも今までどおり書き、第2段階で false にしてメモへ書くのをやめる（営業が読む欄のため）。
-export const NON_DRIVER_CONSENT_MEMO_WRITE = true;
+// 第2段階（2026-12-01）: 対応履歴メモには書かない（営業が読む欄のため）。true に戻すとメモにも書く第1段階に戻る。
+export const NON_DRIVER_CONSENT_MEMO_WRITE = false;
 export function driverSubmissionMemo(submissionId: string): string {
   return DRIVER_LEGACY_MEMO_WRITE && submissionId ? `[submission_id:${submissionId}]` : '';
 }
