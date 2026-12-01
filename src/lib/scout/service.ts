@@ -3,6 +3,7 @@ import { db, dbAll, rpc } from "./db";
 import {
   scoutConfig,
   senderConfig,
+  scoutGmailUserEmail,
   ScoutError,
   SCOUT_COOLDOWN_HOURS,
 } from "./config";
@@ -195,6 +196,7 @@ export async function sendDraft(staff: Staff, id: string, batchId?: string) {
   const sender = senderConfig();
   if (!await scoutSenderReady())
     throw new ScoutError("送信元メールの接続を確認してください", 503);
+  const authUser = scoutGmailUserEmail();
   if (
     sender.from !== m.from_email ||
     sender.replyTo !== m.reply_to ||
@@ -261,6 +263,7 @@ export async function sendDraft(staff: Staff, id: string, batchId?: string) {
     if (stopped.length) throw new Error("suppressed");
     const result = await sendGmailMessage({
       from: m.from_email,
+      authUser,
       fromName: sender.name,
       replyTo: m.reply_to,
       to: m.email,

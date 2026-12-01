@@ -93,6 +93,41 @@ describe('応募受付メール（Gmail API）のタイムアウト', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('private-');
   });
 
+  it('グループのFrom/Reply-Toを保持し、通常ユーザーで認証・送信する', async () => {
+    const network = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'group-msg' }));
+    vi.stubGlobal('fetch', network);
+    await loadEmail();
+    const { sendGmailMessage } = await import('./gmail-client');
+    await expect(sendGmailMessage({
+      from: 'ridejob@pmagent.jp',
+      authUser: 'mailbox@pmagent.jp',
+      replyTo: 'ridejob@pmagent.jp',
+      to: 'recipient@example.com',
+      subject: 'test', textBody: 'test', htmlBody: '<p>test</p>',
+    })).resolves.toEqual({ messageId: 'group-msg' });
+    expect(jwt.options[0]).toMatchObject({ subject: 'mailbox@pmagent.jp', scopes: ['https://www.googleapis.com/auth/gmail.send'] });
+    const [url, init] = network.mock.calls[0];
+    expect(url).toBe('https://gmail.googleapis.com/gmail/v1/users/mailbox%40pmagent.jp/messages/send');
+    const mime = Buffer.from(JSON.parse(String(init?.body)).raw, 'base64url').toString('utf8');
+    expect(mime).toContain('From: ridejob@pmagent.jp\r\n');
+    expect(mime).toContain('Reply-To: ridejob@pmagent.jp\r\n');
+    expect(mime).not.toContain('mailbox@pmagent.jp');
+  });
+
+  it('スカウト用の認証先設定は既存の応募受付メールへ影響しない', async () => {
+    const network = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'legacy-msg' }));
+    vi.stubGlobal('fetch', network);
+    const { sendApplicationConfirmationEmail } = await loadEmail();
+    vi.stubEnv('SCOUT_GMAIL_USER_EMAIL', 'mailbox@pmagent.jp');
+    await expect(sendApplicationConfirmationEmail(INPUT)).resolves.toEqual({ sent: true, messageId: 'legacy-msg' });
+    expect(jwt.options[0]).toMatchObject({ subject: 'support_team@example.com' });
+    const [url, init] = network.mock.calls[0];
+    expect(url).toBe('https://gmail.googleapis.com/gmail/v1/users/support_team%40example.com/messages/send');
+    const mime = Buffer.from(JSON.parse(String(init?.body)).raw, 'base64url').toString('utf8');
+    expect(mime).toContain('<support_team@example.com>');
+    expect(mime).not.toContain('mailbox@pmagent.jp');
+  });
+
   it('Gmail API が応答しないとき、5秒のタイムアウトで打ち切って reason: error を返す', async () => {
     const timeoutSpy = shortenAbortSignalTimeout();
     const fetchSpy = hangingFetch();

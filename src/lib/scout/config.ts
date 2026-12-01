@@ -61,6 +61,20 @@ export function senderConfig() {
   return { from, replyTo, address, name: "RIDE JOB（株式会社PM Agent）" };
 }
 
+// GoogleグループのFromと、Gmailを利用できる委任先ユーザーは別に設定する。
+// 応募受付メールのGMAIL_SENDER_EMAILはスカウトへ流用しない。
+export function scoutGmailUserEmail() {
+  const email = process.env.SCOUT_GMAIL_USER_EMAIL?.trim().toLowerCase();
+  if (
+    !email ||
+    !validEmail(email) ||
+    !email.endsWith("@pmagent.jp") ||
+    email === "ridejob@pmagent.jp"
+  )
+    throw new ScoutError("スカウト用Gmailユーザーの設定が必要です");
+  return email;
+}
+
 // 2026-11-24 三木さん承認。担当者・媒体をまたぐ同一人への接触制限。
 export const SCOUT_BATCH_LIMIT = 300;
 export const SCOUT_COOLDOWN_HOURS = 168;
