@@ -29,6 +29,7 @@ RIDE JOBの公開求人からClaudeが候補者の選定条件とメール文を
 | `SCOUT_SUPABASE_ANON_KEY` | 同じSupabaseの公開用Authキー |
 | `SCOUT_TOKEN_SECRET` | ランダム32文字以上。ログに出さずサーバー秘密設定に保存。変更時は既存下書きを作り直す |
 | `SCOUT_REPLY_TO` | 返信窓口。未設定では確認文面を作れない。送信元はコードで承認済みアドレスに固定 |
+| `SCOUT_GMAIL_USER_EMAIL` | 委任先の通常Gmailユーザー。FromのGoogleグループとは別。未設定・グループ自身・PMA外アドレスは送信不可。応募受付用のGMAIL_SENDER_EMAILは変更しない |
 | `SCOUT_SENDER_POSTAL_ADDRESS` | メール署名の事業者住所 |
 | `SCOUT_AI_ENABLED` | Claudeによる提案作成の有効化。未設定/falseでは呼ばない |
 | `SCOUT_CLAUDE_API_KEY` / `SCOUT_CLAUDE_MODEL` | サーバー秘密設定。モデルを自動選択/変更せず、用意されたClaude APIへ接続 |
@@ -43,6 +44,15 @@ RIDE JOBの公開求人からClaudeが候補者の選定条件とメール文を
 4. 承認されたテスト1件でGmail受理ID・受信・返信先・停止操作・停止のDB/Lark読み戻し・再送拒否を確認後に運用開始。対象テストと許可は別途記録する。
 
 担当者が毎回操作する機能であり、新しい定時ジョブは作成しない。読取/記録/同意確認が失敗した場合は送信を許可しない。停止時は `SCOUT_SEND_ENABLED=false`。管理画面も閉じる場合は `SCOUT_ENABLED=false`。台帳・停止記録は消さない。保存期間・削除方法は運用開始前にPMAの既存方針と照合する。
+
+### Googleグループを送信元にする場合
+
+`ridejob@pmagent.jp` はGoogleグループのため、Gmailの認証先には使わない。通常のPMAユーザーを `SCOUT_GMAIL_USER_EMAIL` に設定し、そのユーザーのGmail「他のメールアドレスを追加」で同グループを確認済みの送信元にする。表示するFrom/Reply-Toは従来どおりで、送信済み履歴と送信上限は認証ユーザーに属する。グループの受信者や公開設定を自動変更しない。
+
+接続確認は `gmail.send` でのトークン取得だけであり、送信元の確認済み状態・Gmail受理・到達を証明しない。送信元登録の確認と、承認された初回テストでFrom/Reply-To・受理・到達を確認するまでは `SCOUT_SEND_ENABLED=false` を維持する。設定取得のために追加のGmailスコープを要求しない。設定を撤去する場合も先に送信OFFにする。
+
+- [GoogleグループをGmailの送信元に追加する](https://support.google.com/groups/answer/10309372)
+- [Gmail APIの送信元エイリアス](https://developers.google.com/workspace/gmail/api/guides/alias_and_signature_settings)
 
 
 ## AIによる準備とグループ送信

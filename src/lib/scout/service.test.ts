@@ -61,6 +61,7 @@ describe("scout send boundary", () => {
     vi.stubEnv("SCOUT_TOKEN_SECRET", "a".repeat(32));
     vi.stubEnv("SCOUT_FROM_EMAIL", "sender@example.com");
     vi.stubEnv("SCOUT_REPLY_TO", "reply@example.com");
+    vi.stubEnv("SCOUT_GMAIL_USER_EMAIL", "mailbox@pmagent.jp");
     vi.stubEnv("SCOUT_SENDER_POSTAL_ADDRESS", "東京都（テスト住所）");
     vi.mocked(loadCandidates).mockResolvedValue([c]);
     vi.mocked(loadJob).mockResolvedValue(job);
@@ -138,6 +139,14 @@ describe("scout send boundary", () => {
     expect(sendGmailMessage).not.toHaveBeenCalled();
     expect(saved.status).toBe("draft");
   });
+  it("missing Gmail user blocks sending before claiming, but permits draft preparation", async () => {
+    vi.stubEnv("SCOUT_GMAIL_USER_EMAIL", "");
+    const d = await draft();
+    vi.mocked(rpc).mockClear();
+    await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 503 });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(sendGmailMessage).not.toHaveBeenCalled();
+  });
   it("rechecks optout after preview, before provider call", async () => {
     const d = await draft();
     vi.mocked(loadCandidates).mockResolvedValue([{ ...c, emailStopped: true }]);
@@ -212,6 +221,8 @@ describe("scout send boundary", () => {
       "/entry/api/scout/unsubscribe?token=",
     );
     expect(args.replyTo).toBe("reply@example.com");
+    expect(args.from).toBe("ridejob@pmagent.jp");
+    expect(args.authUser).toBe("mailbox@pmagent.jp");
   });
   it("retains sending hold if saving provider result fails", async () => {
     const d = await draft();

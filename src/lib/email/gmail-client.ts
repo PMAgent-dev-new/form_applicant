@@ -4,7 +4,8 @@
  * 認証方式: Service Account + Domain-Wide Delegation
  *   - GCP のサービスアカウントを Workspace 管理コンソールで
  *     スコープ `https://www.googleapis.com/auth/gmail.send` のみ許可しておく
- *   - 実行時に `GMAIL_SENDER_EMAIL` (例: yui@pmagent.jp) を impersonate して送信
+ *   - 呼び出し元から指定されたGmailユーザーを impersonate して送信
+ *     （応募受付: GMAIL_SENDER_EMAIL、スカウト: SCOUT_GMAIL_USER_EMAIL）
  *
  * 必要な環境変数:
  *   - GOOGLE_SERVICE_ACCOUNT_KEY_BASE64  サービスアカウントJSONをbase64化したもの
@@ -206,8 +207,10 @@ export async function checkGmailSender(from: string): Promise<boolean> {
 
 export async function sendGmailMessage(opts: {
   to: string;
-  /** 送信元 (impersonate対象)。例: support_team@pmagent.jp */
+  /** 表示する送信元。認証ユーザーと異なる場合はGmailで確認済みの送信元が必要。 */
   from: string;
+  /** 委任先のGmailユーザー。未指定なら従来どおりfromを使用。サーバー設定からのみ渡す。 */
+  authUser?: string;
   fromName?: string;
   cc?: string[];
   bcc?: string[];
@@ -217,7 +220,8 @@ export async function sendGmailMessage(opts: {
   textBody: string;
   htmlBody: string;
 }): Promise<{ messageId?: string }> {
-  const auth = getJwtClient(opts.from);
+  const authUser = opts.authUser ?? opts.from;
+  const auth = getJwtClient(authUser);
   let accessToken: string | null | undefined;
   try {
     const tokenResp = await auth.getAccessToken();
@@ -234,7 +238,7 @@ export async function sendGmailMessage(opts: {
 
   const raw = buildMimeMessage(opts);
 
-  const url = `https://gmail.googleapis.com/gmail/v1/users/${encodeURIComponent(opts.from)}/messages/send`;
+  const url = `https://gmail.googleapis.com/gmail/v1/users/${encodeURIComponent(authUser)}/messages/send`;
   const resp = await fetch(url, {
     method: 'POST',
     headers: {
