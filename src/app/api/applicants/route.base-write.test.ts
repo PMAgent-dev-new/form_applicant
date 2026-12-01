@@ -232,7 +232,7 @@ describe('resolveDirectBaseWrite (truck)', () => {
     expect(mechanicMemo).not.toContain('[submission_id:');
   });
 
-  it('整備士DBの同意以外のメモ（転職意向など）は残し、同意が無ければ専用の列を書かない', () => {
+  it('整備士DBで同意が無ければ専用の列に値を書かない（列名は health の期待列のため残る）', () => {
     const target = resolveDirectBaseWrite(mechanicContext());
     expect(target?.fields.プライバシーポリシー同意記録).toBeUndefined();
     expect(target?.fields.求人案内配信同意記録).toBeUndefined();
