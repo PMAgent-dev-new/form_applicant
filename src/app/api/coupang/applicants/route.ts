@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readPrivacyConsent, privacyConsentMemo, PRIVACY_CONSENT_ERROR, type PrivacyConsentRecord } from '@/lib/privacy-consent';
+import { NON_DRIVER_CONSENT_MEMO_WRITE } from '@/lib/larkSubmissionState';
 import type { CoupangFormData } from '@/app/components/coupang-form/types';
 import {
   COUPANG_META_CONTENT_NAME,
@@ -407,7 +408,9 @@ export function buildLiftJobDirectBaseFields(
     'attribution_source': text(payload.attribution_source),
     'submission_id': text(payload.submission_id),
     'ステータス': '応募者',
-    '対応履歴メモ': privacyConsent ? privacyConsentMemo(privacyConsent) : undefined,
+    // 同意の記録は専用の列に書く。メモへは移行中（NON_DRIVER_CONSENT_MEMO_WRITE）だけ今までどおり書く。
+    'プライバシーポリシー同意記録': privacyConsent ? privacyConsentMemo(privacyConsent) : undefined,
+    '対応履歴メモ': NON_DRIVER_CONSENT_MEMO_WRITE && privacyConsent ? privacyConsentMemo(privacyConsent) : undefined,
   };
 }
 
