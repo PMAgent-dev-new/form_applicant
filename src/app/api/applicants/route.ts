@@ -108,10 +108,9 @@ export type BaseWriteContext = {
   catalogAttributionStatus?: CatalogAttributionStatus;
 };
 
+// 求職者DB🚕では、受付IDと同意の記録は専用の列に書き、対応履歴メモには載せない（営業が読む欄のため）。
 const buildCatalogMemoLines = (ctx: BaseWriteContext): string[] => [
   driverSubmissionMemo(ctx.submissionId),
-  ctx.privacyConsent ? privacyConsentMemo(ctx.privacyConsent) : '',
-  ctx.marketingConsent ? marketingConsentMemo(ctx.marketingConsent) : '',
   ctx.udAdConsent ? udAdConsentMemo(ctx.udAdConsent) : '',
   ctx.appliedJobId ? `応募求人ID: ${ctx.appliedJobId}` : '',
   ctx.catalogJobId ? `広告クリック求人ID: ${ctx.catalogJobId}` : '',
@@ -247,6 +246,8 @@ export function resolveDirectBaseWrite(ctx: BaseWriteContext): DirectBaseWrite |
       応募日: ctx.submittedAtMs,
       Status: 'リード',
       submission_id: ctx.submissionId,
+      プライバシーポリシー同意記録: ctx.privacyConsent ? privacyConsentMemo(ctx.privacyConsent) : undefined,
+      求人案内配信同意記録: ctx.marketingConsent ? marketingConsentMemo(ctx.marketingConsent) : undefined,
       // 求職者DB🚕 に「登録職種」列は無く、職種は応募職種マスタへの関連フィールド
       //「マスタ-応募職種」で持つ（linkedRecordName からレコードIDを解決して書き込む）。
       'マスタ-応募職種': jobCategoryName ? { linkedRecordName: jobCategoryName } : undefined,

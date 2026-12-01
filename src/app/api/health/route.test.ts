@@ -644,6 +644,9 @@ describe('GET /api/health', () => {
         resolveExpectedColumnsGroups().find((g) => g.profile === profile)!.expected;
       expect(expectedOf('mechanic')).toContain('Lark通知送信済み');
       expect(expectedOf('liftjob')).toContain('Lark通知送信済み');
+      // 求職者DB🚕は同意の記録を専用の列に書くので、列が無ければ不足として返す（2026-12-01）。
+      expect(expectedOf('ridejob')).toEqual(expect.arrayContaining(['submission_id', 'Lark通知送信済み', 'プライバシーポリシー同意記録', '求人案内配信同意記録']));
+      expect(expectedOf('mechanic')).not.toContain('プライバシーポリシー同意記録');
       // ridejob も専用列に通知状態を保存する
       expect(expectedOf('ridejob')).toContain('Lark通知送信済み');
       expect(expectedOf('ridejob')).toContain('対応履歴メモ');

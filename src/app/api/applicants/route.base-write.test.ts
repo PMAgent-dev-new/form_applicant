@@ -2,6 +2,8 @@ import { DRIVER_LEGACY_MEMO_WRITE } from '@/lib/larkSubmissionState';
 import { describe, expect, it } from 'vitest';
 import { mapJobTimingLabel } from '@/app/components/application-form/utils/mapJobTimingLabel';
 import { resolveDirectBaseWrite, type BaseWriteContext } from './route';
+import { readPrivacyConsent, privacyConsentPayload, privacyConsentMemo } from '@/lib/privacy-consent';
+import { readMarketingConsent, marketingConsentPayload, marketingConsentMemo } from '@/lib/marketing-consent';
 
 function mechanicContext(): BaseWriteContext {
   return {
@@ -200,6 +202,31 @@ describe('resolveDirectBaseWrite (truck)', () => {
     expect(target?.fields.対応履歴メモ).toContain('広告クリック求人ID: job-1');
     expect(target?.fields.対応履歴メモ).toContain('広告クリック求人名: タクシードライバー');
     expect(target?.fields.対応履歴メモ).toContain('応募求人ID: job-2');
+  });
+
+  it('求職者DB🚕では受付ID・通知・同意の4種を対応履歴メモに書かず、同意は専用の列に残す', () => {
+    const receivedAt = '2026-12-01T04:00:00.000Z';
+    const privacyConsent = readPrivacyConsent(privacyConsentPayload(), receivedAt)!;
+    const marketingConsent = readMarketingConsent(marketingConsentPayload('apply_with_updates'), {
+      receivedAt, pageUrl: 'https://ridejob.jp/entry/taxi/?utm_source=meta', email: 'a@example.com', phone: '09000000000',
+    });
+    const consentContext = { submissionId: 'submission-ridejob-2', privacyConsent, marketingConsent } as Partial<BaseWriteContext>;
+    const target = resolveDirectBaseWrite({ ...truckContext(), ...consentContext } as BaseWriteContext);
+    const memo = String(target?.fields.対応履歴メモ ?? '');
+    expect(DRIVER_LEGACY_MEMO_WRITE).toBe(false);
+    for (const marker of ['[submission_id:', '[lark_notified:', 'プライバシーポリシー同意', '求人案内配信同意']) {
+      expect(memo).not.toContain(marker);
+    }
+    expect(target?.fields.submission_id).toBe('submission-ridejob-2');
+    expect(target?.fields.プライバシーポリシー同意記録).toBe(privacyConsentMemo(privacyConsent));
+    expect(target?.fields.求人案内配信同意記録).toBe(marketingConsentMemo(marketingConsent));
+    expect(memo).toContain('転職時期:');
+
+    // 整備士DBは今回の対象外。同意の記録はこれまでどおり対応履歴メモに残す。
+    const mechanic = resolveDirectBaseWrite({ ...mechanicContext(), ...consentContext } as BaseWriteContext);
+    expect(String(mechanic?.fields.対応履歴メモ)).toContain(privacyConsentMemo(privacyConsent));
+    expect(String(mechanic?.fields.対応履歴メモ)).toContain(marketingConsentMemo(marketingConsent));
+    expect(mechanic?.fields).not.toHaveProperty('プライバシーポリシー同意記録');
   });
 
   // 求職者DB🚕 に「登録職種」列は存在せず、職種は関連フィールド「マスタ-応募職種」で持つ。
