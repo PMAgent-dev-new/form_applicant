@@ -61,6 +61,7 @@ export type ScoutMessage = {
   expires_at: string;
   sent_at: string | null;
   outcome: "none" | "replied" | "meeting" | "declined";
+  tracking_version?: string | null;
   batch_id?: string | null;
   batch_index?: number | null;
 };

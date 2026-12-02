@@ -127,7 +127,8 @@ describe("scout send boundary", () => {
     expect(d.email).toBe(c.email);
     expect(d.from_email).toBe("ridejob@pmagent.jp");
     expect(d.body).toContain("配信停止");
-    expect(d.body).toContain("/job/examplejob?utm_source=ridejob_scout");
+    expect(d.body).toContain("/api/scout/engagement/click?token=");
+    expect(d.tracking_version).toBe("scout-engagement-v1");
     expect(sendGmailMessage).not.toHaveBeenCalled();
   });
   it("records an inquiry as unconfirmed and omits unreviewed promotional job titles", async () => {
@@ -146,7 +147,8 @@ describe("scout send boundary", () => {
     });
     expect(d.body).toContain("【確認対象の求人】");
     expect(d.body).not.toMatch(/給与保障30万円|免許不要|【ご紹介する求人】/);
-    expect(d.body).toContain("/job/examplejob?utm_source=ridejob_scout");
+    expect(d.body).toContain("/api/scout/engagement/click?token=");
+    expect(d.tracking_version).toBe("scout-engagement-v1");
     expect(d.body).toContain("スカウトメールの配信停止");
     vi.mocked(loadCandidates).mockResolvedValue([{ ...c, emailStopped: true }]);
     await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 409 });
