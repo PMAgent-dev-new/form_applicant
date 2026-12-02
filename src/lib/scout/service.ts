@@ -21,6 +21,7 @@ import {
 import { sendGmailMessage } from "@/lib/email/gmail-client";
 import { scoutSenderReady } from "./readiness";
 import { validateContactReview, type ContactReview } from "./contact-review";
+import { engagementUrl, scoutEmailHtml, TRACKING_NOTICE, TRACKING_VERSION } from "./engagement";
 import type {
   Candidate,
   Eligibility,
@@ -50,13 +51,6 @@ const tokenFor = (id: string) =>
     .digest("base64url");
 const unsubscribeUrl = (id: string) =>
   `${scoutConfig().publicUrl}/scout/unsubscribe?token=${tokenFor(id)}`;
-const escapeHtml = (s: string) =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 function ensureEligible(
   candidate: Candidate | undefined,
   s: Awaited<ReturnType<typeof snapshot>>,
@@ -77,18 +71,11 @@ export function draftRecord(
 ) {
   const sender = senderConfig();
   const id = randomUUID();
-  const url = new URL(job.url);
-  url.search = new URLSearchParams({
-    utm_source: "ridejob_scout",
-    utm_medium: "email",
-    utm_campaign: "pma_scout",
-    utm_content: id,
-  }).toString();
   // 確認案内には給与保障等を含む求人タイトルを自動で付け足さない。
   const jobHeading = review.contactPurpose === "condition_inquiry"
     ? `【確認対象の求人】\n${job.company}`
     : `【ご紹介する求人】\n${job.company}\n${job.title}`;
-  const body = `${candidate.name}様\n\n${copy.body}\n\n${jobHeading}\n勤務地：${job.region || "求人詳細をご確認ください"}\n${url}\n\nご興味・ご質問がありましたら、このメールにご返信ください。\n\nRIDE JOB（株式会社PM Agent）\n担当：${staff.display_name}\n${sender.address}\n返信先：${sender.replyTo}\n\nスカウトメールの配信停止：\n${unsubscribeUrl(id)}\n※配信停止後も、お申し込み済みの応募・選考に必要なご連絡は継続します。`;
+  const body = `${candidate.name}様\n\n${copy.body}\n\n${jobHeading}\n勤務地：${job.region || "求人詳細をご確認ください"}\n${engagementUrl(id,"click",job.id)}\n\nご興味・ご質問がありましたら、このメールにご返信ください。\n\nRIDE JOB（株式会社PM Agent）\n担当：${staff.display_name}\n${sender.address}\n返信先：${sender.replyTo}\n\nスカウトメールの配信停止：\n${unsubscribeUrl(id)}\n※配信停止後も、お申し込み済みの応募・選考に必要なご連絡は継続します。\n${TRACKING_NOTICE}`;
   const row: ScoutMessage = {
     id,
     staff_id: staff.id,
@@ -117,6 +104,7 @@ export function draftRecord(
     provider_id: null,
     sent_at: null,
     outcome: "none",
+    tracking_version: TRACKING_VERSION,
   };
   return {
     message: row,
@@ -274,7 +262,7 @@ export async function sendDraft(staff: Staff, id: string, batchId?: string) {
       to: m.email,
       subject: m.subject,
       textBody: m.body,
-      htmlBody: `<div style="white-space:pre-wrap;font:16px/1.8 sans-serif">${escapeHtml(m.body)}</div>`,
+      htmlBody: scoutEmailHtml(m.body, m.id, m.tracking_version === TRACKING_VERSION),
       unsubscribeUrl: `${config.publicUrl}/api/scout/unsubscribe?token=${tokenFor(id)}`,
     });
     status = "accepted";
