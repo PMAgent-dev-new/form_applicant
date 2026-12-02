@@ -6,6 +6,7 @@ import { groupCandidates, type ContactState, type Proposal } from "./groups";
 import { contactKeys, eligibility, sameSnapshot, validateCopy } from "./policy";
 import { draftRecord, sendDraft, snapshot } from "./service";
 import { loadJob } from "./sources";
+import { validateContactReview } from "./contact-review";
 import type { ScoutMessage, ScoutMessageView, Staff } from "./types";
 
 export type ScoutBatch = {
@@ -141,11 +142,7 @@ export async function prepareBatch(
   staff: Staff,
   input: Record<string, unknown>,
 ) {
-  if (input.conditionsConfirmed !== true)
-    throw new ScoutError(
-      "募集・紹介可否と対象者全員の条件・他担当の対応状況を確認してください",
-      400,
-    );
+  const review = validateContactReview(input);
   const selections = validateSelections(input.selections);
   const proposal = await proposalById(staff, input.proposalId);
   const { data, groups } = await groupSnapshot(proposal);
@@ -182,6 +179,7 @@ export async function prepareBatch(
         proposal.job_snapshot,
         selection,
         expiresAt,
+        review,
       );
       messages.push({
         ...draft.message,

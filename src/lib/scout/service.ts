@@ -19,6 +19,7 @@ import {
 } from "./policy";
 import { sendGmailMessage } from "@/lib/email/gmail-client";
 import { scoutSenderReady } from "./readiness";
+import { validateContactReview, type ContactReview } from "./contact-review";
 import type {
   Candidate,
   Eligibility,
@@ -71,6 +72,7 @@ export function draftRecord(
   job: ScoutJob,
   copy: { subject: string; body: string },
   expiresAt: string,
+  review: ContactReview,
 ) {
   const sender = senderConfig();
   const id = randomUUID();
@@ -81,7 +83,11 @@ export function draftRecord(
     utm_campaign: "pma_scout",
     utm_content: id,
   }).toString();
-  const body = `${candidate.name}様\n\n${copy.body}\n\n【ご紹介する求人】\n${job.company}\n${job.title}\n勤務地：${job.region || "求人詳細をご確認ください"}\n${url}\n\nご興味・ご質問がありましたら、このメールにご返信ください。\n\nRIDE JOB（株式会社PM Agent）\n担当：${staff.display_name}\n${sender.address}\n返信先：${sender.replyTo}\n\nスカウトメールの配信停止：\n${unsubscribeUrl(id)}\n※配信停止後も、お申し込み済みの応募・選考に必要なご連絡は継続します。`;
+  // 確認案内には給与保障等を含む求人タイトルを自動で付け足さない。
+  const jobHeading = review.contactPurpose === "condition_inquiry"
+    ? `【確認対象の求人】\n${job.company}`
+    : `【ご紹介する求人】\n${job.company}\n${job.title}`;
+  const body = `${candidate.name}様\n\n${copy.body}\n\n${jobHeading}\n勤務地：${job.region || "求人詳細をご確認ください"}\n${url}\n\nご興味・ご質問がありましたら、このメールにご返信ください。\n\nRIDE JOB（株式会社PM Agent）\n担当：${staff.display_name}\n${sender.address}\n返信先：${sender.replyTo}\n\nスカウトメールの配信停止：\n${unsubscribeUrl(id)}\n※配信停止後も、お申し込み済みの応募・選考に必要なご連絡は継続します。`;
   const row: ScoutMessage = {
     id,
     staff_id: staff.id,
@@ -101,7 +107,7 @@ export function draftRecord(
       larkConsentDate: candidate.consentDate,
       larkConsentMethod: candidate.consentMethod,
       checkedAt: new Date().toISOString(),
-      conditionsConfirmed: true,
+      ...review,
       checkedBy: staff.id,
     },
     expires_at: expiresAt,
@@ -126,11 +132,7 @@ export async function createDraft(
   staff: Staff,
   input: Record<string, unknown>,
 ) {
-  if (input.conditionsConfirmed !== true)
-    throw new ScoutError(
-      "求人条件・紹介可否・他担当の対応状況を確認してください",
-      400,
-    );
+  const review = validateContactReview(input);
   let copy: { subject: string; body: string };
   try {
     copy = validateCopy(input.subject, input.body);
@@ -151,6 +153,7 @@ export async function createDraft(
     job,
     copy,
     new Date(Date.now() + 15 * 60_000).toISOString(),
+    review,
   );
   const id = row.id;
   const saved = await db<ScoutMessage[]>("scout_messages", {
