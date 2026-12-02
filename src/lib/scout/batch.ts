@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, dbAll, rpc } from "./db";
-import { SCOUT_BATCH_LIMIT, ScoutError } from "./config";
+import { SCOUT_BATCH_LIMIT, ScoutError, assertScoutBatchAllowed } from "./config";
 import { generatePlan } from "./ai";
 import { groupCandidates, type ContactState, type Proposal } from "./groups";
 import { contactKeys, eligibility, sameSnapshot, validateCopy } from "./policy";
@@ -287,6 +287,7 @@ export async function batchAction(
     throw new ScoutError("操作を確認してください", 400);
   if (process.env.SCOUT_SEND_ENABLED !== "true")
     throw new ScoutError("実送信はまだ有効になっていません", 409);
+  assertScoutBatchAllowed(id);
   const reserve = await rpc<{ status: string; messageId?: string }>(
     "scout_batch_reserve",
     { p_id: id, p_staff: staff.id },

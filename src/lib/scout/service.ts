@@ -6,6 +6,7 @@ import {
   scoutGmailUserEmail,
   ScoutError,
   SCOUT_COOLDOWN_HOURS,
+  assertScoutBatchAllowed,
 } from "./config";
 import { loadCandidates, loadEvidence, loadJob, syncStop } from "./sources";
 import {
@@ -179,6 +180,7 @@ export async function sendDraft(staff: Staff, id: string, batchId?: string) {
   const config = scoutConfig();
   if (process.env.SCOUT_SEND_ENABLED !== "true")
     throw new ScoutError("実送信はまだ有効になっていません", 409);
+  assertScoutBatchAllowed(batchId);
   const cooldown = SCOUT_COOLDOWN_HOURS;
   if (!/^[0-9a-f-]{36}$/i.test(id))
     throw new ScoutError("送信IDが正しくありません", 400);

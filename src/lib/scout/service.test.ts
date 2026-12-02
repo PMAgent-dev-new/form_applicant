@@ -161,6 +161,16 @@ describe("scout send boundary", () => {
     expect(sendGmailMessage).not.toHaveBeenCalled();
     expect(saved.status).toBe("draft");
   });
+  it("a pilot restriction blocks individual sends and invalid configuration before claiming", async () => {
+    const d = await draft();
+    vi.mocked(rpc).mockClear();
+    vi.stubEnv("SCOUT_SEND_BATCH_ID", "20000000-0000-0000-0000-000000000001");
+    await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 409 });
+    vi.stubEnv("SCOUT_SEND_BATCH_ID", "");
+    await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 503 });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(sendGmailMessage).not.toHaveBeenCalled();
+  });
   it("missing Gmail user blocks sending before claiming, but permits draft preparation", async () => {
     vi.stubEnv("SCOUT_GMAIL_USER_EMAIL", "");
     const d = await draft();
