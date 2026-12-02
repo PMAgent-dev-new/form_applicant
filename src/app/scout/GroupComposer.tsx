@@ -4,6 +4,7 @@ import { apiPath } from "@/lib/basePath";
 import type { CandidateGroup, Proposal } from "@/lib/scout/groups";
 import type { ScoutBatch } from "@/lib/scout/batch";
 import type { ScoutMessageView } from "@/lib/scout/types";
+import type { ContactPurpose } from "@/lib/scout/contact-review";
 type ProposalView = {
   proposal: Proposal;
   groups: CandidateGroup[];
@@ -56,6 +57,7 @@ export default function GroupComposer({
     [copies, setCopies] = useState<Record<string, Copy>>({});
   const [conditions, setConditions] = useState(false),
     [confirmed, setConfirmed] = useState(false);
+  const [contactPurpose, setContactPurpose] = useState<ContactPurpose>("introduction");
   const [current, setCurrent] = useState<BatchView | null>(null),
     [previewId, setPreviewId] = useState("");
   const [recent, setRecent] = useState<ScoutBatch[]>([]),
@@ -155,7 +157,9 @@ export default function GroupComposer({
         action: "prepare",
         proposalId: view.proposal.id,
         selections,
-        conditionsConfirmed: conditions,
+        contactPurpose,
+        conditionsConfirmed: contactPurpose === "introduction" && conditions,
+        inquiryConfirmed: contactPurpose === "condition_inquiry" && conditions,
       }),
     );
     setConfirmed(false);
@@ -328,6 +332,26 @@ export default function GroupComposer({
               <section className="scout-panel">
                 <p className="scout-eyebrow">02 / GROUPS & MESSAGE</p>
                 <h2>候補グループと送付文</h2>
+                <label>
+                  連絡の目的
+                  <select
+                    aria-label="連絡の目的"
+                    value={contactPurpose}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setContactPurpose(e.target.value as ContactPurpose);
+                      setConditions(false);
+                    }}
+                  >
+                    <option value="introduction">条件を確認済みの求人紹介</option>
+                    <option value="condition_inquiry">希望・免許などを確認する案内</option>
+                  </select>
+                </label>
+                {contactPurpose === "condition_inquiry" && (
+                  <p className="scout-muted">
+                    応募条件への適合は未確認として記録します。未確認の給与・資格条件を断定せず、確認したい点を本文に記載してください。
+                  </p>
+                )}
                 <div className="scout-job">
                   <strong>{view.proposal.job_snapshot.title}</strong>
                   <p>
@@ -522,7 +546,9 @@ export default function GroupComposer({
                       onChange={(e) => setConditions(e.target.checked)}
                       disabled={busy}
                     />
-                    現在募集中・紹介可能な求人であること、対象者全員の条件・他担当の対応状況、文面を確認しました
+                    {contactPurpose === "condition_inquiry"
+                      ? "募集中・紹介可能な求人であること、現在の対応状況、希望・免許等の確認に限った文面を確認しました（条件適合は未確認）"
+                      : "現在募集中・紹介可能な求人であること、対象者全員の条件・他担当の対応状況、文面を確認しました"}
                   </label>
                   <button
                     disabled={busy || !conditions || !selected.size}

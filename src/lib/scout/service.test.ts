@@ -130,6 +130,28 @@ describe("scout send boundary", () => {
     expect(d.body).toContain("/job/examplejob?utm_source=ridejob_scout");
     expect(sendGmailMessage).not.toHaveBeenCalled();
   });
+  it("records an inquiry as unconfirmed and omits unreviewed promotional job titles", async () => {
+    vi.mocked(loadJob).mockResolvedValue({ ...job, title: "給与保障30万円・免許不要" });
+    const d = await createDraft(staff, {
+      candidateId: c.id,
+      jobId: job.id,
+      subject: "お仕事についてご希望をお聞かせください",
+      body: "現在お仕事を探しているか、免許の取得年月と通勤可能なエリアをお知らせください。",
+      contactPurpose: "condition_inquiry",
+      inquiryConfirmed: true,
+    });
+    expect(d.consent_snapshot).toMatchObject({
+      contactPurpose: "condition_inquiry", conditionsConfirmed: false,
+      inquiryConfirmed: true, checkedBy: staff.id,
+    });
+    expect(d.body).toContain("【確認対象の求人】");
+    expect(d.body).not.toMatch(/給与保障30万円|免許不要|【ご紹介する求人】/);
+    expect(d.body).toContain("/job/examplejob?utm_source=ridejob_scout");
+    expect(d.body).toContain("スカウトメールの配信停止");
+    vi.mocked(loadCandidates).mockResolvedValue([{ ...c, emailStopped: true }]);
+    await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 409 });
+    expect(sendGmailMessage).not.toHaveBeenCalled();
+  });
   it("sender authentication failure stops before reserving a contact or sending mail", async () => {
     const d = await draft();
     vi.mocked(scoutSenderReady).mockResolvedValue(false);
@@ -138,6 +160,16 @@ describe("scout send boundary", () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(sendGmailMessage).not.toHaveBeenCalled();
     expect(saved.status).toBe("draft");
+  });
+  it("a pilot restriction blocks individual sends and invalid configuration before claiming", async () => {
+    const d = await draft();
+    vi.mocked(rpc).mockClear();
+    vi.stubEnv("SCOUT_SEND_BATCH_ID", "20000000-0000-0000-0000-000000000001");
+    await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 409 });
+    vi.stubEnv("SCOUT_SEND_BATCH_ID", "");
+    await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 503 });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(sendGmailMessage).not.toHaveBeenCalled();
   });
   it("missing Gmail user blocks sending before claiming, but permits draft preparation", async () => {
     vi.stubEnv("SCOUT_GMAIL_USER_EMAIL", "");

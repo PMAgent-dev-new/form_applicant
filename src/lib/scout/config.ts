@@ -79,6 +79,16 @@ export function scoutGmailUserEmail() {
 export const SCOUT_BATCH_LIMIT = 300;
 export const SCOUT_COOLDOWN_HOURS = 168;
 
+// 初回など限定配信時は、指定したバッチ以外を実送信の直前で拒否する。
+export function assertScoutBatchAllowed(batchId?: string) {
+  const allowed = process.env.SCOUT_SEND_BATCH_ID;
+  if (allowed === undefined) return;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(allowed))
+    throw new ScoutError("限定配信の対象設定を確認してください", 503);
+  if (batchId !== allowed)
+    throw new ScoutError("現在は指定された初回グループだけ送信できます", 409);
+}
+
 export function claudeConfig() {
   const key = process.env.SCOUT_CLAUDE_API_KEY;
   const model = process.env.SCOUT_CLAUDE_MODEL;

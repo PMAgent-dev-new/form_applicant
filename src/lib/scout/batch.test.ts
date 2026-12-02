@@ -7,7 +7,7 @@ vi.mock("./service", () => ({
 }));
 import { db, dbAll, rpc } from "./db";
 import { sendDraft } from "./service";
-import { validateSelections, batchAction } from "./batch";
+import { validateSelections, batchAction, prepareBatch } from "./batch";
 const staff = {
   id: "10000000-0000-0000-0000-000000000001",
   email: "staff@example.com",
@@ -132,6 +132,28 @@ it("global send switch prevents reservation", async () => {
     batchAction(staff, { batchId: bid, action: "next" }),
   ).rejects.toMatchObject({ status: 409 });
   expect(rpc).not.toHaveBeenCalled();
+});
+
+it("a pilot batch restriction refuses other batches before reserving a message", async () => {
+  vi.stubEnv("SCOUT_SEND_BATCH_ID", "20000000-0000-0000-0000-000000000002");
+  await expect(batchAction(staff, { batchId: bid, action: "next" })).rejects.toMatchObject({ status: 409 });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(sendDraft).not.toHaveBeenCalled();
+  vi.stubEnv("SCOUT_SEND_BATCH_ID", bid);
+  await batchAction(staff, { batchId: bid, action: "next" });
+  expect(sendDraft).toHaveBeenCalledExactlyOnceWith(staff, mid, bid);
+});
+
+it("refuses an inquiry batch without its own review or with a false eligibility claim", async () => {
+  for (const input of [
+    { contactPurpose: "condition_inquiry" },
+    { contactPurpose: "condition_inquiry", inquiryConfirmed: true, conditionsConfirmed: true },
+  ]) {
+    await expect(prepareBatch(staff, input)).rejects.toMatchObject({ status: 400 });
+  }
+  expect(db).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+  expect(sendDraft).not.toHaveBeenCalled();
 });
 
 it("returns 300 summaries and just one full body without internal snapshots", async () => {
