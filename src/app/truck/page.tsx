@@ -4,7 +4,7 @@ import ApplicationForm from '../components/ApplicationForm';
 export const metadata: Metadata = {
   title: 'トラックドライバーの転職ならライドジョブ｜応募フォーム',
   description:
-    '未経験からトラックドライバーへ。ライドジョブは仕事のやりがいやリアルな声、キャリアの可能性など、ドライバー業界の魅力を発見・共有する情報発信プラットフォームです。',
+    '未経験からトラックドライバーへ。ライドジョブは、お住まいの地域のトラックドライバー求人から、あなたに合うおすすめ求人をご紹介します。',
 };
 
 export default function TruckPage() {

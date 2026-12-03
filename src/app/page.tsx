@@ -6,6 +6,9 @@ import ApplicationForm from './components/ApplicationForm';
 // ここで職種を名乗る。/taxi は同じ画面の別URLなので同じ文言を持つ。
 export const metadata: Metadata = {
   title: 'タクシー運転手の転職ならライドジョブ｜応募フォーム',
+  // 指定しないと layout のメディア向けの説明が出るので、求人の紹介の説明を持つ（/ と /taxi は同じ文言）
+  description:
+    '未経験でタクシー会社に就職するならライドジョブ。お住まいの地域のタクシー求人から、あなたに合うおすすめ求人をご紹介します。',
 };
 
 export default function Home() {
