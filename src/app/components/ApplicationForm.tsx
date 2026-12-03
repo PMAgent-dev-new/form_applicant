@@ -556,7 +556,9 @@ function ApplicationFormInner({
       className={`fixed inset-0 z-[10000] flex items-center justify-center ${isInstructor ? 'bg-slate-100' : 'bg-black/60'} px-4 ${resolvedContainerClassName}`}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="application-form-title"
+      // 見出し（application-form-title）は講師のときしか描かれないので、それ以外は aria-label で名前を付ける
+      aria-labelledby={isInstructor ? 'application-form-title' : undefined}
+      aria-label={isInstructor ? undefined : `${resolvedHeaderLowerText} 応募フォーム`}
     >
       {resolvedShowHeader && (
         <header className="fixed top-0 z-[10001] flex w-full justify-center">
@@ -577,7 +579,8 @@ function ApplicationFormInner({
             loading ? 'opacity-100 visible' : 'opacity-0 invisible'
           }`}
         >
-          <Image src={resolvedLoadingLogoSrc} alt="Ride Job Logo" width={200} height={50} className="w-36 mb-4" />
+          {/* ページを開いた直後に一番大きく見える要素（LCP）なので、遅延読み込みにせず優先して取りに行く */}
+          <Image src={resolvedLoadingLogoSrc} alt="Ride Job Logo" width={200} height={50} className="w-36 mb-4" loading="eager" fetchPriority="high" />
           <div className="flex space-x-2">
             <div className="w-4 h-4 bg-orange-500 rounded-full animate-bounce" />
             <div className="w-4 h-4 bg-orange-500 rounded-full animate-bounce delay-150" />
