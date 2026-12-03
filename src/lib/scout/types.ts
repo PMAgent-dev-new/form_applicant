@@ -50,6 +50,7 @@ export type ScoutMessage = {
   contact_keys: string[];
   job_id: string;
   job_snapshot: ScoutJob;
+  job_picks?: ScoutJob[] | null;
   subject: string;
   body: string;
   from_email: string;

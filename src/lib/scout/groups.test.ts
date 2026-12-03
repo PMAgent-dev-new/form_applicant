@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupCandidates, validatePlan, type AiPlan } from "./groups";
+import { groupCandidates, groupPickCandidates, validatePlan, type AiPlan } from "./groups";
 import { emailKey } from "./policy";
 import {
   marketingConsentPayload,
@@ -168,4 +168,12 @@ it("includes the existing bus and chauffeur master values without mixing them in
   expect(
     validatePlan({ ...plan, roles: ["バス", "ハイヤー"] }, job).roles,
   ).toEqual(["バス", "ハイヤー"]);
+});
+
+it("manual picks retain consent, cross-record optout, cooldown and pipeline gates",()=>{
+ const candidates=[person("1",{status:"リード"}),person("2",{status:"内定"}),person("3",{status:"掘り起こし",region:""}),person("4",{status:"リード"}),person("5",{status:"リード"})];
+ const d=data(candidates);d.candidates.push({...candidates[3],id:"old4",emailStopped:true});
+ const r=groupPickCandidates(d,[{contact_key:emailKey(candidates[4].email),last_sent_at:"2026-11-23T00:00:00Z",message:{status:"accepted"}}],now);
+ expect(r.groups.flatMap(g=>g.candidates).map(c=>c.id).sort()).toEqual(["1","3"]);
+ expect(r.groups[0].candidates[0].email).toContain("***");
 });

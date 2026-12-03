@@ -57,5 +57,29 @@ try:
  assert len(report['byJob'])==1 and report['byJob'][0]['accepted']==125
  assert report['byStaff'][0]['accepted']==125
  assert json.loads(value("select scout_analytics(now()-interval '1 day',now()+interval '1 day','unknown')"))['summary']['accepted']==0
+ # Upgrade existing event rows without changing legacy analytics.
+ sql((root/'supabase/migrations/202612030001_scout_job_picks.sql').read_text())
+ upgraded=json.loads(value("select scout_analytics(now()-interval '1 day',now()+interval '1 day')"))
+ assert upgraded['summary']==report['summary'] and upgraded['byJob']==report['byJob'],(upgraded,report)
+ assert value(f"select count(*) from scout_engagement_daily where message_id='{mid}' and kind in ('click','visit') and job_id='demo'")=='2'
+ # Three jobs are one message, with separate job-level click/visit/application attribution.
+ sql(f"update scout_messages set job_snapshot='{{\"id\":\"demo\",\"company\":\"見本企業\"}}',job_picks='[{{\"id\":\"demo\",\"company\":\"見本企業\"}},{{\"id\":\"second\",\"company\":\"第二企業\"}},{{\"id\":\"third\",\"company\":\"第三企業\"}}]' where id='{mid}'")
+ assert value("select has_function_privilege('anon','scout_record_job_engagement(uuid,text,boolean,text)','execute')")=='f'
+ assert value(f"set role service_role; select scout_record_job_engagement('{mid}','click',false,'second')")=='t'
+ assert value(f"select scout_record_job_engagement('{mid}','visit',false,'third')")=='t'
+ assert value(f"select scout_record_job_engagement('{mid}','click',false,'not-selected')")=='f'
+ assert value(f"select scout_record_job_engagement('{mid}','open',false,'second')")=='f'
+ a={'email':'user1@example.test','job':{'id':'second'}}
+ sql(f"insert into submissions values('jobmadley/submit-application','app_second',{enc(a)},{enc(context)},now(),'application','{{\"http_status\":200}}')")
+ report=json.loads(value("select scout_analytics(now()-interval '1 day',now()+interval '1 day')"))
+ assert report['summary']['accepted']==125 and report['summary']['applications']==2 and report['summary']['clicked']==1 and report['summary']['visited']==1,report['summary']
+ jobs={j['job_id']:j for j in report['byJob']}
+ assert jobs['second']['accepted']==1 and jobs['second']['clicked']==1 and jobs['second']['visited']==0 and jobs['second']['applications']==1,jobs
+ assert jobs['third']['accepted']==1 and jobs['third']['clicked']==0 and jobs['third']['visited']==1 and jobs['third']['applications']==0,jobs
+ filtered=json.loads(value("select scout_analytics(now()-interval '1 day',now()+interval '1 day','second')"))
+ assert filtered['summary']['accepted']==1 and filtered['summary']['clicked']==1 and filtered['summary']['visited']==0 and len(filtered['byJob'])==1,filtered
+ for picks in ['[]','[{},{}]','[{"id":"demo"},{"id":"demo"}]','[{"id":"other"}]']:
+  assert value("select scout_valid_job_picks('{\"id\":\"demo\"}',"+enc(json.loads(picks))+")")=='f'
+ print('PASS multi-job unique-mail totals, selected-job clicks/visits/applications, filter, constraints, service-only RPC')
  print('PASS full 125-row aggregation, legacy denominator, bot exclusion, capped events, application dedup/test/job/email/source checks, atomic outcome audit, server-only privileges')
 finally: sql('drop database '+name+' with (force)','postgres')
