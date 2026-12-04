@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createBaseRecord, isLarkBaseConfigured } from "@/lib/larkBase";
+import { joinPersonName, normalizePersonName } from "@/lib/person-name";
 import { saveToSubmissionVault } from "@/lib/submissionVault";
 import { neutralizeLarkTags } from '@/lib/lark-text';
 import { isLarkWebhookAccepted, type LarkWebhookResult } from '@/lib/larkWebhookResult';
@@ -41,7 +42,12 @@ export async function POST(req: Request) {
       policyVersion: form.get('privacyPolicyVersion'), policyUrl: form.get('privacyPolicyUrl') });
     if (!privacyConsent) return NextResponse.json({ error: `${PRIVACY_CONSENT_ERROR} 表示されない場合はページを再読み込みしてください。` }, { status: 400 });
 
-    const name = cap((form.get("name") || "").toString().trim(), 100);
+    // 氏名は Lark の求職者名のルール「姓 名」（半角スペース1つ）にそろえる。新しい画面は姓・名の2欄、
+    // 公開前に開いていた画面は1欄（name）で来るので、どちらも全角スペース・連続する空白・前後の空白を直す。
+    const nameFromParts = normalizePersonName(form.get("lastName")) && normalizePersonName(form.get("firstName"))
+      ? joinPersonName(form.get("lastName"), form.get("firstName"))
+      : "";
+    const name = cap(nameFromParts || normalizePersonName(form.get("name")), 100);
     const email = cap((form.get("email") || "").toString().trim(), 254);
     const tel = cap((form.get("tel") || "").toString().trim(), 32);
     const area = cap((form.get("area") || "").toString().trim(), 100);
