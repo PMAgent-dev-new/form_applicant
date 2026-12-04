@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { restoreMarketingConsent } from '@/lib/marketing-consent-server';
 import { readMarketingConsent, marketingConsentMemo, marketingConsentFields, type MarketingConsentRecord } from '@/lib/marketing-consent';
 import { readPrivacyConsent, PRIVACY_CONSENT_ERROR, privacyConsentMemo, type PrivacyConsentRecord } from '@/lib/privacy-consent';
+import { normalizePersonName } from '@/lib/person-name';
 import { getMeasurementPermissions, isUdPath, readUdAdConsent, udAdConsentMemo, UD_AD_NOTICE_VERSION, type UdAdConsentRecord } from '@/lib/ud-ad-consent';
 import type { FormData } from '@/app/components/application-form/types';
 import { mapJobTimingLabel } from '@/app/components/application-form/utils/mapJobTimingLabel';
@@ -551,6 +552,11 @@ export async function POST(request: NextRequest) {
     const launchTest = assessUdLaunchTest(request.headers, submissionData as unknown as Record<string, unknown>);
     if (launchTest === 'denied') return NextResponse.json({ message: 'Invalid launch test' }, { status: 403 });
     const isLaunchTest = launchTest === 'authorized';
+    // 氏名は Lark の求職者名のルール「姓 名」（半角スペース1つ）にそろえる。新しい画面は姓・名の
+    // 2欄から作って送るが、公開前に開いていた画面（1欄）からの送信もここで全角スペース・連続する空白・
+    // 前後の空白を直す。ふりがなも同じ形にする。
+    if (typeof submissionData.fullName === 'string') submissionData.fullName = normalizePersonName(submissionData.fullName);
+    if (typeof submissionData.fullNameKana === 'string') submissionData.fullNameKana = normalizePersonName(submissionData.fullNameKana);
     const isUdManufacturing = submissionData.formOrigin === 'ud_manufacturing';
     let referredFromUd = false;
     try { referredFromUd = isUdPath(new URL(request.headers.get('referer') || '').pathname); } catch { /* Refererなしは通常入力を検証する。 */ }

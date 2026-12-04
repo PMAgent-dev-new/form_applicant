@@ -14,6 +14,7 @@ import { isValidEmail, isValidPhoneNumber, validateBirthDateCard, validateCard2,
 import { fetchJobCount, type JobCountParams } from '../utils/fetchJobCount';
 import { EMPTY_UTM_PARAMS, readAttribution, resolveUtmParams, type UtmParams } from '@/lib/attribution';
 import { readApplicationContext } from '@/lib/application-context';
+import { joinPersonName } from '@/lib/person-name';
 import { UD_RECEIPT_KEY, validateUdBirthDate } from '@/lib/ud-manufacturing';
 import { type MechanicRole } from '@/lib/mechanic-role';
 import { marketingConsentPayload, readMarketingAction } from '@/lib/marketing-consent';
@@ -35,6 +36,8 @@ const initialFormData: FormData = {
   jobTiming: '',
   desiredIncome: '',
   birthDate: '',
+  lastName: '',
+  firstName: '',
   fullName: '',
   fullNameKana: '',
   postalCode: '',
@@ -308,6 +311,12 @@ export function useApplicationFormState({ showLoadingScreen, imagesToPreload, va
           };
         }
 
+        if (name === 'lastName' || name === 'firstName') {
+          // 送る氏名は「姓 名」（半角スペース1つ）。Lark の求職者名のルールに合わせる。
+          const next = { ...prev, [name]: value };
+          return { ...next, fullName: joinPersonName(next.lastName, next.firstName) };
+        }
+
         return { ...prev, [name]: value };
       });
 
@@ -333,13 +342,16 @@ export function useApplicationFormState({ showLoadingScreen, imagesToPreload, va
           next.postalCode = '';
           next.prefectureId = '';
           next.municipalityId = '';
+        } else if (name === 'lastName' || name === 'firstName') {
+          next[name] = '';
+          next.fullName = '';
         } else if (name in next) {
           next[name as keyof FormErrors] = '';
         }
         return next;
       });
 
-      if (name === 'fullName') {
+      if (name === 'lastName' || name === 'firstName') {
         // 氏名の入力が始まったらサーバー側の辞書初期化を起こす（保険）。
         // isFormDirty 起点で既に走っていることが多い。フック側で1回に絞っているので
         // 毎キーストロークで呼んでもリクエストは1本しか出ない。
@@ -371,17 +383,22 @@ export function useApplicationFormState({ showLoadingScreen, imagesToPreload, va
     [formOrigin, isFormDirty, loadJobCount, validateEmailInput, validatePhoneNumberInput, warmUpHiragana, validateBirth]
   );
 
+  // 姓・名の両方が入ったら、ふりがなを「せい めい」（半角スペース）で自動で入れる。
+  // /api/hiragana は結果の空白を除くので、姓と名は別々に変換してつなぐ。
+  // 片方でも変換できなければ入れない（手入力に任せる。失敗は変換フック側で計測される）。
   const handleNameBlur = useCallback(
     async (event: React.FocusEvent<HTMLInputElement>) => {
-      const { name, value } = event.target;
-      if (name === 'fullName' && value.trim()) {
-        const hiragana = await hiraganaConverter(value);
-        if (hiragana) {
-          setFormData((prev) => (prev.fullNameKana ? prev : { ...prev, fullNameKana: hiragana }));
-        }
+      const { name } = event.target;
+      if (name !== 'lastName' && name !== 'firstName') return;
+      const lastName = name === 'lastName' ? event.target.value : formData.lastName;
+      const firstName = name === 'firstName' ? event.target.value : formData.firstName;
+      if (!lastName.trim() || !firstName.trim() || formData.fullNameKana) return;
+      const [lastKana, firstKana] = await Promise.all([hiraganaConverter(lastName), hiraganaConverter(firstName)]);
+      if (lastKana && firstKana) {
+        setFormData((prev) => (prev.fullNameKana ? prev : { ...prev, fullNameKana: `${lastKana} ${firstKana}` }));
       }
     },
-    [hiraganaConverter]
+    [formData.lastName, formData.firstName, formData.fullNameKana, hiraganaConverter]
   );
 
   const handleNextCard1 = useCallback(

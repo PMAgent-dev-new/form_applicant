@@ -31,6 +31,10 @@ export type FormData = {
   jobTiming: JobTimingOption | '';
   desiredIncome: DesiredIncomeOption | '';
   birthDate: BirthDate;
+  // 姓・名は2欄で受け、fullName は「姓 名」（半角スペース1つ）を入れる（lib/person-name.ts）。
+  // 送信・Lark・メール・SMS・保管・CAPI は従来どおり fullName を使う。
+  lastName: string;
+  firstName: string;
   fullName: string;
   fullNameKana: string;
   postalCode: string;
@@ -47,6 +51,8 @@ export type FormErrors = {
   jobTiming?: string;
   desiredIncome?: string;
   birthDate?: string;
+  lastName?: string;
+  firstName?: string;
   fullName?: string;
   fullNameKana?: string;
   postalCode?: string;
