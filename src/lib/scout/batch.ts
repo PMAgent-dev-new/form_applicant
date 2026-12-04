@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { db, dbAll, rpc } from "./db";
 import { SCOUT_BATCH_LIMIT, ScoutError, assertScoutBatchAllowed } from "./config";
 import { generatePlan } from "./ai";
-import { groupCandidates, type ContactState, type Proposal } from "./groups";
+import { groupCandidates, groupPickCandidates, SCOUT_ROLES, type ContactState, type Proposal } from "./groups";
 import { contactKeys, eligibility, sameSnapshot, validateCopy } from "./policy";
 import { draftRecord, sendDraft, snapshot } from "./service";
+import { pickJobIds, pickReasons } from "./job-picks";
 import { loadJob } from "./sources";
 import { validateContactReview } from "./contact-review";
 import type { ScoutMessage, ScoutMessageView, Staff } from "./types";
@@ -44,19 +45,32 @@ async function groupSnapshot(proposal: Proposal) {
         order: "contact_key.asc",
       }),
     ),
-    loadJob(proposal.job_snapshot.id),
+    Promise.all((proposal.job_picks ?? [proposal.job_snapshot]).map(j => loadJob(j.id))),
   ]);
-  if (!sameSnapshot(currentJob, proposal.job_snapshot))
+  if (!sameSnapshot(currentJob, proposal.job_picks ?? [proposal.job_snapshot]))
     throw new ScoutError(
       "求人が更新されました。AI提案から作り直してください",
       409,
     );
-  return { data, ...groupCandidates(proposal.plan, currentJob, data, locks) };
+  return { data, ...(proposal.job_picks ? groupPickCandidates(data, locks) : groupCandidates(proposal.plan, currentJob[0], data, locks)) };
 }
 export async function createProposal(
   staff: Staff,
   input: Record<string, unknown>,
 ) {
+  if (input.kind === "picks") {
+    const ids = pickJobIds(input.jobIds);
+    const jobs = await Promise.all(ids.map(id => loadJob(id)));
+    const rows = await db<Proposal[]>("scout_proposals", {method:"POST",body:JSON.stringify({
+      id:randomUUID(),staff_id:staff.id,job_snapshot:jobs[0],job_picks:jobs,
+      plan:{roles:[...SCOUT_ROLES],qualificationTerms:[],subject:jobs.length===3?"【RIDE JOB】ご登録情報を参考に選んだ求人3選":`【RIDE JOB】ご登録情報を参考にした求人のご案内（${jobs.length}件）`,
+        body:"RIDE JOBにご登録いただきありがとうございます。\nご登録の職種・地域などを参考に、求人をピックアップしました。近隣エリアの求人も含まれるため、勤務地と仕事内容をご確認ください。",
+        rationale:"登録内容を参考に担当者が候補者を選定します。求人への適合・通勤可否は未確認です。",checks:[]},
+      model:"staff-picks-v1",provenance:{kind:"picks",candidateDataSent:false},
+      expires_at:new Date(Date.now()+24*3600000).toISOString(),
+    })});
+    return readProposal(staff, rows[0].id);
+  }
   if (typeof input.jobId !== "string")
     throw new ScoutError("求人を選択してください", 400);
   const job = await loadJob(input.jobId);
@@ -145,6 +159,9 @@ export async function prepareBatch(
   const review = validateContactReview(input);
   const selections = validateSelections(input.selections);
   const proposal = await proposalById(staff, input.proposalId);
+  if (proposal.job_picks && review.contactPurpose !== "condition_inquiry")
+    throw new ScoutError("ピックアップは条件未確認の案内として記録します", 400);
+  const reasons = proposal.job_picks ? pickReasons(input.pickReasons, proposal.job_picks.length) : [];
   const { data, groups } = await groupSnapshot(proposal);
   const id = randomUUID(),
     expiresAt = new Date(Date.now() + 15 * 60000).toISOString();
@@ -180,6 +197,7 @@ export async function prepareBatch(
         selection,
         expiresAt,
         review,
+        proposal.job_picks ? { jobs: proposal.job_picks, reasons } : undefined,
       );
       messages.push({
         ...draft.message,

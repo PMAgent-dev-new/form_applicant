@@ -20,6 +20,7 @@ import {
 } from "./policy";
 import { sendGmailMessage } from "@/lib/email/gmail-client";
 import { scoutSenderReady } from "./readiness";
+import { messageJobs } from "./job-picks";
 import { validateContactReview, type ContactReview } from "./contact-review";
 import { engagementUrl, scoutEmailHtml, TRACKING_NOTICE, TRACKING_VERSION } from "./engagement";
 import type {
@@ -68,6 +69,7 @@ export function draftRecord(
   copy: { subject: string; body: string },
   expiresAt: string,
   review: ContactReview,
+  picks?: { jobs: ScoutJob[]; reasons: string[] },
 ) {
   const sender = senderConfig();
   const id = randomUUID();
@@ -75,7 +77,12 @@ export function draftRecord(
   const jobHeading = review.contactPurpose === "condition_inquiry"
     ? `【確認対象の求人】\n${job.company}`
     : `【ご紹介する求人】\n${job.company}\n${job.title}`;
-  const body = `${candidate.name}様\n\n${copy.body}\n\n${jobHeading}\n勤務地：${job.region || "求人詳細をご確認ください"}\n${engagementUrl(id,"click",job.id)}\n\nご興味・ご質問がありましたら、このメールにご返信ください。\n\nRIDE JOB（株式会社PM Agent）\n担当：${staff.display_name}\n${sender.address}\n返信先：${sender.replyTo}\n\nスカウトメールの配信停止：\n${unsubscribeUrl(id)}\n※配信停止後も、お申し込み済みの応募・選考に必要なご連絡は継続します。\n${TRACKING_NOTICE}`;
+  const jobDetails = picks
+    ? `【${picks.jobs.length===3?"おすすめ求人3選":`おすすめ求人（${picks.jobs.length}件）`}】\n` + picks.jobs.map((j,i) =>
+      `${i+1}. ${j.company}\n勤務地：${j.region || "求人詳細をご確認ください"}\n${picks.reasons[i]}\n${engagementUrl(id,"click",j.id)}`).join("\n\n")
+    : `${jobHeading}\n勤務地：${job.region || "求人詳細をご確認ください"}\n${engagementUrl(id,"click",job.id)}`;
+  const responseLine = picks ? "ご興味のある求人の番号や、ご希望の勤務地をこのメールにご返信ください。応募条件・通勤可否を担当者が確認したうえでご案内します。" : "ご興味・ご質問がありましたら、このメールにご返信ください。";
+  const body = `${candidate.name}様\n\n${copy.body}\n\n${jobDetails}\n\n${responseLine}\n\nRIDE JOB（株式会社PM Agent）\n担当：${staff.display_name}\n${sender.address}\n返信先：${sender.replyTo}\n\nスカウトメールの配信停止：\n${unsubscribeUrl(id)}\n※配信停止後も、お申し込み済みの応募・選考に必要なご連絡は継続します。\n${TRACKING_NOTICE}`;
   const row: ScoutMessage = {
     id,
     staff_id: staff.id,
@@ -86,6 +93,7 @@ export function draftRecord(
     contact_keys: contactKeys(candidate),
     job_id: job.id,
     job_snapshot: job,
+    ...(picks ? { job_picks: picks.jobs } : {}),
     subject: copy.subject,
     body,
     from_email: sender.from,
@@ -201,7 +209,8 @@ export async function sendDraft(staff: Staff, id: string, batchId?: string) {
       "送信設定が変わりました。文面を確認し直してください",
       409,
     );
-  const [s, job] = await Promise.all([snapshot(), loadJob(m.job_id)]);
+  const storedJobs = messageJobs(m);
+  const [s, jobs] = await Promise.all([snapshot(), Promise.all(storedJobs.map(j => loadJob(j.id)))]);
   const { candidate, result } = ensureEligible(
     s.candidates.find((c) => c.id === m.candidate_id),
     s,
@@ -210,7 +219,7 @@ export async function sendDraft(staff: Staff, id: string, batchId?: string) {
     !sameSnapshot(candidate, m.candidate_snapshot) ||
     normalizeEmail(candidate.email) !== m.email ||
     JSON.stringify(contactKeys(candidate)) !== JSON.stringify(m.contact_keys) ||
-    !sameSnapshot(job, m.job_snapshot)
+    !sameSnapshot(jobs, storedJobs)
   )
     throw new ScoutError(
       "候補者または求人が更新されました。文面を確認し直してください",
