@@ -4,6 +4,7 @@ import Image from '@/app/components/AppImage';
 
 import FormCard from './FormCard';
 import FingerHint, { FINGER_HINT_RIGHT_OF_TARGET } from './FingerHint';
+import PersonNameFields from './PersonNameFields';
 import StepProgressBar from './StepProgressBar';
 import type { FormData, FormErrors, JobCountResult } from '../types';
 
@@ -37,12 +38,16 @@ export default function NameInputCard({
   isActive,
   progress,
 }: NameInputCardProps) {
-  const isFullNameFilled = formData.fullName.trim().length > 0;
+  const isLastNameFilled = formData.lastName.trim().length > 0;
+  const isFirstNameFilled = formData.firstName.trim().length > 0;
   const isFullNameKanaFilled = formData.fullNameKana.trim().length > 0;
 
   const firstIncompleteField = (() => {
-    if (!isFullNameFilled) {
-      return 'fullName';
+    if (!isLastNameFilled) {
+      return 'lastName';
+    }
+    if (!isFirstNameFilled) {
+      return 'firstName';
     }
     if (!isFullNameKanaFilled) {
       return 'fullNameKana';
@@ -50,7 +55,8 @@ export default function NameInputCard({
     return null;
   })();
 
-  const isNextEnabled = isFullNameFilled && isFullNameKanaFilled && !errors.fullName && !errors.fullNameKana;
+  const isNextEnabled = isLastNameFilled && isFirstNameFilled && isFullNameKanaFilled
+    && !errors.lastName && !errors.firstName && !errors.fullName && !errors.fullNameKana;
 
   const primaryArea = jobResult.prefectureName?.trim() || jobResult.searchArea?.trim();
   const displayAreaName = primaryArea || 'ご希望のエリア';
@@ -98,28 +104,14 @@ export default function NameInputCard({
         </div>
       )}
 
-      <div className="mb-6 compact:mb-4 tight:mb-2 text-left">
-        <label className="font-bold mb-2.5 tight:mb-1 block text-gray-900">お名前(漢字)</label>
-        <div className="relative flex items-center gap-3">
-          <input
-            type="text"
-            id="fullName"
-            name="fullName"
-            maxLength={100}
-            placeholder="例: 田中 太郎"
-            className={`flex-1 rounded border p-3 tight:py-2 pr-10 text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent ${errors.fullName ? 'border-red-500' : 'border-gray-300'}`}
-            value={formData.fullName}
-            onChange={onChange}
-            onBlur={onBlur}
-          />
-          <FingerHint
-            isVisible={firstIncompleteField === 'fullName'}
-            size={40}
-            className={FINGER_HINT_RIGHT_OF_TARGET}
-          />
-        </div>
-        {errors.fullName && <p className="text-red-500 text-xs mt-1">{errors.fullName}</p>}
-      </div>
+      <PersonNameFields
+        formData={formData}
+        errors={errors}
+        hintTarget={firstIncompleteField === 'lastName' || firstIncompleteField === 'firstName' ? firstIncompleteField : null}
+        onChange={onChange}
+        onBlur={onBlur}
+        compact
+      />
 
       <div className="mb-6 compact:mb-4 tight:mb-2 text-left">
         <label className="font-bold mb-2.5 tight:mb-1 block text-gray-900">お名前(ふりがな)</label>
@@ -128,7 +120,7 @@ export default function NameInputCard({
             type="text"
             id="fullNameKana"
             name="fullNameKana"
-            placeholder="例: たなか たろう"
+            placeholder="例: たなか じゅん"
             className={`flex-1 rounded border p-3 tight:py-2 pr-10 text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent ${errors.fullNameKana ? 'border-red-500' : 'border-gray-300'} ${formData.fullNameKana && !errors.fullNameKana ? 'text-gray-900' : ''}`}
             value={formData.fullNameKana}
             onChange={onChange}

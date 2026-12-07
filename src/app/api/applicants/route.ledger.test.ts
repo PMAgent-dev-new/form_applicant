@@ -124,6 +124,18 @@ describe('applicants POST — 受付台帳', () => {
     await flushAfter();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+  it.each(['default', 'mechanic'])('氏名とふりがなは全角スペース・連続する空白・前後の空白を直して「姓 名」で保存する: %s', async formOrigin => {
+    const { POST } = await import('./route');
+    const res = await POST(makeRequest({ ...applicantBody, formOrigin, submissionId: `name-${formOrigin}`,
+      lastName: '田中', firstName: '順', fullName: '　田中　 順 ', fullNameKana: ' たなか　じゅん' }));
+    expect(res.status).toBe(200);
+    const creation = fetchSpy.mock.calls.find(([url, init]) => new URL(String(url)).pathname.endsWith('/records') && init?.method === 'POST');
+    const fields = JSON.parse(String(creation![1]?.body)).fields;
+    expect(fields['求職者名']).toBe('田中 順');
+    expect(fields['フリガナ']).toBe('たなか じゅん');
+    const row = await recordedLedger();
+    expect(row.applicant).toMatchObject({ full_name: '田中 順', full_name_kana: 'たなか じゅん' });
+  });
   it.each(['default', 'mechanic'])('配信同意は任意、両DBの日時は応募日と一致、停止フラグは変更しない: %s', async formOrigin => {
     const { POST } = await import('./route');
     for (const accepted of [false, true]) {

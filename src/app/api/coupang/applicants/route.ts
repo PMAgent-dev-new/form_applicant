@@ -26,6 +26,7 @@ import {
   type LarkFieldValue,
 } from '@/lib/larkBase';
 import { neutralizeLarkTags } from '@/lib/lark-text';
+import { formatSectionedNotification } from '@/lib/lark-notify-format';
 import { recordSubmissionAfterResponse, type SubmissionRecord } from '@/lib/submissionLedger';
 
 /**
@@ -294,26 +295,40 @@ export function buildLiftJobNotification(params: {
   isTest?: boolean;
 }): string {
   const { utm } = params;
-  return `
-${params.isTest ? '【E2Eテスト・実応募ではありません】\n' : ''}LIFT JOB（ロケットナウ）の応募がありました！
--------------------------
-	流入経路: ${larkLineText(describeLiftJobRoute(utm))}
-	キャンペーンID: ${larkLineText(utm.utm_campaign)}
-	広告セットID: ${larkLineText(utm.utm_term)}
-	CR-ID: ${larkLineText(utm.utm_content)}
-	広告ID: ${larkLineText(utm.utm_id)}
-	広告名: ${larkLineText(utm.utm_creative)}
-	LP: ${larkLineText(params.pageUrl)}
-	メールアドレス: ${larkLineText(params.email, '未入力')}
-	氏名（漢字）: ${larkLineText(params.fullName, '未入力')}
-	氏名（ふりがな）: ${larkLineText(params.fullNameKana, '未入力')}
-	電話番号: ${larkLineText(params.phoneNumber, '未入力')}
-	希望職種: ${larkLineText(params.jobPositionLabel, '未入力')}
-	希望勤務地: ${larkLineText(params.desiredLocationLabel, '未入力')}
-	年齢: ${larkLineText(params.ageLabel, '未入力')}
-	生年月日: ${larkLineText(formatLiftJobBirthDate(params.birthDateLabel), '未入力')}
--------------------------
-  `.trim();
+  // 応募者 → 希望 → 流入経路 の順に、見出しと空行で区切る（2026-12-07）。各行の「ラベル: 値」は従来のまま。
+  const title = `${params.isTest ? '【E2Eテスト・実応募ではありません】\n' : ''}LIFT JOB（ロケットナウ）の応募がありました！`;
+  return formatSectionedNotification(title, [
+    {
+      heading: '応募者',
+      lines: [
+        `氏名（漢字）: ${larkLineText(params.fullName, '未入力')}`,
+        `氏名（ふりがな）: ${larkLineText(params.fullNameKana, '未入力')}`,
+        `年齢: ${larkLineText(params.ageLabel, '未入力')}`,
+        `生年月日: ${larkLineText(formatLiftJobBirthDate(params.birthDateLabel), '未入力')}`,
+        `電話番号: ${larkLineText(params.phoneNumber, '未入力')}`,
+        `メールアドレス: ${larkLineText(params.email, '未入力')}`,
+      ],
+    },
+    {
+      heading: '希望',
+      lines: [
+        `希望職種: ${larkLineText(params.jobPositionLabel, '未入力')}`,
+        `希望勤務地: ${larkLineText(params.desiredLocationLabel, '未入力')}`,
+      ],
+    },
+    {
+      heading: '流入経路',
+      lines: [
+        `流入経路: ${larkLineText(describeLiftJobRoute(utm))}`,
+        `キャンペーンID: ${larkLineText(utm.utm_campaign)}`,
+        `広告セットID: ${larkLineText(utm.utm_term)}`,
+        `CR-ID: ${larkLineText(utm.utm_content)}`,
+        `広告ID: ${larkLineText(utm.utm_id)}`,
+        `広告名: ${larkLineText(utm.utm_creative)}`,
+        `LP: ${larkLineText(params.pageUrl)}`,
+      ],
+    },
+  ]);
 }
 
 export function buildLiftJobBasePayload(params: {

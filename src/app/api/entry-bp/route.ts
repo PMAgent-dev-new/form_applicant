@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createBaseRecord, isLarkBaseConfigured } from "@/lib/larkBase";
+import { joinPersonName, normalizePersonName } from "@/lib/person-name";
 import { saveToSubmissionVault } from "@/lib/submissionVault";
 import { neutralizeLarkTags } from '@/lib/lark-text';
+import { formatSectionedNotification } from '@/lib/lark-notify-format';
 import { isLarkWebhookAccepted, type LarkWebhookResult } from '@/lib/larkWebhookResult';
 import { recordSubmissionAfterResponse, type SubmissionRecord } from '@/lib/submissionLedger';
 import { readPrivacyConsent, PRIVACY_CONSENT_ERROR, privacyConsentMemo } from '@/lib/privacy-consent';
@@ -41,7 +43,12 @@ export async function POST(req: Request) {
       policyVersion: form.get('privacyPolicyVersion'), policyUrl: form.get('privacyPolicyUrl') });
     if (!privacyConsent) return NextResponse.json({ error: `${PRIVACY_CONSENT_ERROR} 表示されない場合はページを再読み込みしてください。` }, { status: 400 });
 
-    const name = cap((form.get("name") || "").toString().trim(), 100);
+    // 氏名は Lark の求職者名のルール「姓 名」（半角スペース1つ）にそろえる。新しい画面は姓・名の2欄、
+    // 公開前に開いていた画面は1欄（name）で来るので、どちらも全角スペース・連続する空白・前後の空白を直す。
+    const nameFromParts = normalizePersonName(form.get("lastName")) && normalizePersonName(form.get("firstName"))
+      ? joinPersonName(form.get("lastName"), form.get("firstName"))
+      : "";
+    const name = cap(nameFromParts || normalizePersonName(form.get("name")), 100);
     const email = cap((form.get("email") || "").toString().trim(), 254);
     const tel = cap((form.get("tel") || "").toString().trim(), 32);
     const area = cap((form.get("area") || "").toString().trim(), 100);
@@ -141,22 +148,25 @@ export async function POST(req: Request) {
       process.env.LARK_WEBHOOK_URL;
 
     if (webhookUrl) {
-      const textLines: string[] = [
+      // 見出しと空行で区切る（2026-12-07）。各行の「ラベル: 値」は従来のまま。
+      const text = formatSectionedNotification(
         baseSaveFailed
           ? "⚠️Base未登録（手入力が必要）【2027新卒 鈑金塗装職LP / Gulliver】会社説明会のお申し込みが届きました"
           : "【2027新卒 鈑金塗装職LP / Gulliver】会社説明会のお申し込みが届きました",
-        `お名前: ${name}`,
-        `メール: ${email}`,
-        tel ? `電話: ${tel}` : undefined,
-        area ? `希望エリア: ${area}` : undefined,
-        "経路: /entry/gulliver/newgraduate (BP / 2027新卒)",
-      ].filter((line): line is string => typeof line === "string");
-
-      // Base に入っていないときは、後から退避行・手入力した行と突き合わせる鍵が要る。
-      if (baseSaveFailed) {
-        textLines.push(`受付ID: ${submissionId}`, `Base 未登録の理由: ${baseSaveFailed}`);
-      }
-      const payload = { msg_type: "text", content: { text: neutralizeLarkTags(textLines.join("\n")) } };
+        [
+          {
+            heading: "申込者",
+            lines: [`お名前: ${name}`, `メール: ${email}`, tel ? `電話: ${tel}` : "", area ? `希望エリア: ${area}` : ""],
+          },
+          { heading: "経路", lines: ["経路: /entry/gulliver/newgraduate (BP / 2027新卒)"] },
+          // Base に入っていないときは、後から退避行・手入力した行と突き合わせる鍵が要る。
+          {
+            heading: "Base 未登録",
+            lines: baseSaveFailed ? [`受付ID: ${submissionId}`, `Base 未登録の理由: ${baseSaveFailed}`] : [],
+          },
+        ],
+      );
+      const payload = { msg_type: "text", content: { text: neutralizeLarkTags(text) } };
       // 台帳に残す通知（実際に送る本文）。送れたかは下で更新する。
       const ledgerNotification = { text: payload.content.text, sent: false, via: "webhook" };
       ledger.notification = ledgerNotification;

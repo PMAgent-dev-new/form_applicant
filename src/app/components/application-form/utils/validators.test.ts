@@ -15,6 +15,8 @@ const emptyForm: FormData = {
   jobTiming: '',
   desiredIncome: '',
   birthDate: '',
+  lastName: '',
+  firstName: '',
   fullName: '',
   fullNameKana: '',
   postalCode: '',
@@ -82,21 +84,37 @@ describe('isValidEmail', () => {
 
 describe('validateNameFields', () => {
   it('accepts a hiragana reading', () => {
-    const result = validateNameFields(form({ fullName: '田中 太郎', fullNameKana: 'たなか たろう' }));
+    const result = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', fullNameKana: 'たなか たろう' }));
     expect(result.isValid).toBe(true);
     expect(result.errors).toEqual({});
   });
 
   it('rejects a katakana reading', () => {
-    const result = validateNameFields(form({ fullName: '田中 太郎', fullNameKana: 'タナカ タロウ' }));
+    const result = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', fullNameKana: 'タナカ タロウ' }));
     expect(result.isValid).toBe(false);
     expect(result.errors.fullNameKana).toBeDefined();
   });
 
   it('rejects a blank name', () => {
-    const result = validateNameFields(form({ fullName: '   ', fullNameKana: 'たなか' }));
+    const result = validateNameFields(form({ lastName: '   ', firstName: '', fullName: '', fullNameKana: 'たなか' }));
     expect(result.isValid).toBe(false);
-    expect(result.errors.fullName).toBeDefined();
+    expect(result.errors.lastName).toBeDefined();
+    expect(result.errors.firstName).toBeDefined();
+  });
+
+  it('姓・名のどちらかが空なら止める', () => {
+    const noFirst = validateNameFields(form({ lastName: '田中', firstName: ' ', fullName: '田中', fullNameKana: 'たなか' }));
+    expect(noFirst.isValid).toBe(false);
+    expect(noFirst.errors.firstName).toBeDefined();
+    expect(noFirst.errors.lastName).toBeUndefined();
+  });
+
+  it('姓・名の無い送信（公開前の画面・サーバーでの再検証）は fullName で判定する', () => {
+    const legacy = { fullName: '田中 太郎', fullNameKana: 'たなか たろう' };
+    expect(validateNameFields(legacy).isValid).toBe(true);
+    const blank = validateNameFields({ fullName: '   ', fullNameKana: 'たなか' });
+    expect(blank.isValid).toBe(false);
+    expect(blank.errors.fullName).toBeDefined();
   });
 });
 

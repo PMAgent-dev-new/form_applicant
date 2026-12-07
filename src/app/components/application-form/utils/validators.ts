@@ -133,10 +133,23 @@ export const validateCard2 = (formData: FormData) => {
   return { isValid, errors };
 };
 
-export const validateNameFields = (formData: FormData) => {
+type NameFields = Pick<FormData, 'fullName' | 'fullNameKana'> & Partial<Pick<FormData, 'lastName' | 'firstName'>>;
+
+export const validateNameFields = (formData: NameFields) => {
   const errors: FormErrors = {};
   let isValid = true;
 
+  // 姓・名の2欄で入力した送信は欄ごとに確かめる。サーバー側（UD の再検証）には
+  // 公開前に開いていた画面から姓・名の無い送信も来るので、姓・名は有るときだけ見る。
+  // 送る値（fullName）はどちらの場合も空にしない。
+  if (typeof formData.lastName === 'string' && !formData.lastName.trim()) {
+    errors.lastName = '姓を入力してください。';
+    isValid = false;
+  }
+  if (typeof formData.firstName === 'string' && !formData.firstName.trim()) {
+    errors.firstName = '名を入力してください。';
+    isValid = false;
+  }
   if (!formData.fullName.trim()) {
     errors.fullName = '氏名は必須です。';
     isValid = false;
