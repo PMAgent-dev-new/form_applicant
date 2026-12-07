@@ -32,7 +32,7 @@ export async function verifyPortalRequest(req: Request): Promise<PortalClaim> {
   // Restore only that trusted prefix for scout APIs; never trust forwarded URLs
   // or normalize away a different endpoint/query from the signed target.
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-  const target = basePath && u.pathname.startsWith("/api/scout/")
+  const target = basePath && (u.pathname.startsWith("/api/scout/") || u.pathname.startsWith("/api/newsletter/"))
     ? basePath + u.pathname + u.search
     : u.pathname + u.search;
   if (c.target !== target) throw denied("target");

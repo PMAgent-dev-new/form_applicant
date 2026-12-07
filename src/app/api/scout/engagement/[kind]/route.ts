@@ -22,13 +22,13 @@ export async function GET(req: NextRequest, context: Context) {
     const id=kind==="click"?click?.id:verifyEngagementToken(token,"open");
     // 署名済みの固定求人だけへ遷移。計測DBが停止しても応募導線を維持する。
     if(click) {
-      destination=trackedDestination(click.id,click.jobId);
+      destination=trackedDestination(click.id,click.jobId,click.delivery,click.channel);
       // 計測用署名をURLへ載せず、同一サイトのHttpOnly Cookieに短時間だけ保存。
       visitCookie=`${visitCookieName(click.id,click.jobId)}=${visitToken(click.id,click.jobId)}; Path=/; Max-Age=1800; Secure; HttpOnly; SameSite=Lax`;
     }
     if(id) {
       const m=await engagementMessage(id);
-      if(m && (!click || includesJob(m,click.jobId))) {
+      if(m && (!click || (includesJob(m,click.jobId) && (m.delivery_kind ?? "scout") === (click.delivery ?? "scout") && (m.delivery_channel ?? "email") === (click.channel ?? "email")))) {
         try { await recordEngagement(id,kind,req.headers.get("user-agent")||"",click?.jobId); } catch { console.error("[scout] engagement_record_failed"); }
       }
     }

@@ -8,8 +8,9 @@ export function pickJobIds(value: unknown): string[] {
     throw new ScoutError("重複のない公開求人を1〜3件選択してください", 400);
   return value;
 }
-export function messageJobs(m: Pick<ScoutMessage, "job_id" | "job_snapshot" | "job_picks">): ScoutJob[] {
-  const jobs = m.job_picks ?? [m.job_snapshot];
+export function messageJobs(m: Pick<ScoutMessage, "job_id" | "job_snapshot" | "job_picks" | "delivery_kind">): ScoutJob[] {
+  const jobs = m.job_picks ?? (m.job_snapshot ? [m.job_snapshot] : []);
+  if (m.delivery_kind === "newsletter" && !jobs.length && m.job_id === null) return [];
   pickJobIds(jobs.map(j => j.id));
   if (jobs[0].id !== m.job_id) throw new ScoutError("求人の記録を確認できません", 409);
   return jobs;

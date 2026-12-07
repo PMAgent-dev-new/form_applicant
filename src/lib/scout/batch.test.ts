@@ -85,7 +85,7 @@ it("sends only the server-reserved member and passes the batch boundary", async 
     draftId: "injected",
     email: "evil@example.com",
   });
-  expect(sendDraft).toHaveBeenCalledExactlyOnceWith(staff, mid, bid);
+  expect(sendDraft).toHaveBeenCalledExactlyOnceWith(staff, mid, bid, "scout");
   expect(dbAll).not.toHaveBeenCalled();
   expect(
     vi
@@ -141,7 +141,7 @@ it("a pilot batch restriction refuses other batches before reserving a message",
   expect(sendDraft).not.toHaveBeenCalled();
   vi.stubEnv("SCOUT_SEND_BATCH_ID", bid);
   await batchAction(staff, { batchId: bid, action: "next" });
-  expect(sendDraft).toHaveBeenCalledExactlyOnceWith(staff, mid, bid);
+  expect(sendDraft).toHaveBeenCalledExactlyOnceWith(staff, mid, bid, "scout");
 });
 
 it("refuses an inquiry batch without its own review or with a false eligibility claim", async () => {

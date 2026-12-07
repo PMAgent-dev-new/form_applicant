@@ -6,11 +6,17 @@ import { groupCandidates, groupPickCandidates, SCOUT_ROLES, type ContactState, t
 import { contactKeys, eligibility, sameSnapshot, validateCopy } from "./policy";
 import { draftRecord, sendDraft, snapshot } from "./service";
 import { pickJobIds, pickReasons } from "./job-picks";
+import { smsEligibility, smsContactKeys, validateSmsCopy } from "./newsletter-sms-policy";
+import { smsPreflight } from "./newsletter-sms";
+import { assertDeliveryEnabled, groupNewsletterCandidates, type DeliveryKind } from "./newsletter";
 import { loadJob } from "./sources";
 import { validateContactReview } from "./contact-review";
 import type { ScoutMessage, ScoutMessageView, Staff } from "./types";
 
 export type ScoutBatch = {
+  delivery_kind?: DeliveryKind;
+  label?: string | null;
+  delivery_channel?: "email" | "sms";
   id: string;
   staff_id: string;
   proposal_id: string;
@@ -26,16 +32,18 @@ export type ScoutBatch = {
 const uuid = (id: unknown): id is string =>
   typeof id === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-async function proposalById(staff: Staff, id: unknown) {
+export async function proposalById(staff: Staff, id: unknown, delivery: DeliveryKind = "scout") {
   if (!uuid(id)) throw new ScoutError("提案を選択してください", 400);
   const rows = await db<Proposal[]>(
-    `scout_proposals?${new URLSearchParams({ id: `eq.${id}`, staff_id: `eq.${staff.id}`, limit: "1" })}`,
+    `scout_proposals?${new URLSearchParams({ id: `eq.${id}`, staff_id: `eq.${staff.id}`, delivery_kind: `eq.${delivery}`, limit: "1" })}`,
   );
-  if (!rows[0] || Date.parse(rows[0].expires_at) <= Date.now())
+  if (!rows[0] || (rows[0].delivery_kind ?? "scout") !== delivery || Date.parse(rows[0].expires_at) <= Date.now())
     throw new ScoutError("提案の有効期限が切れました。作り直してください", 409);
   return rows[0];
 }
 async function groupSnapshot(proposal: Proposal) {
+  const jobs = proposal.job_picks ?? (proposal.job_snapshot ? [proposal.job_snapshot] : []);
+  if (proposal.delivery_kind !== "newsletter" && !jobs.length) throw new ScoutError("求人の記録を確認できません",409);
   const [data, locks, currentJob] = await Promise.all([
     snapshot(),
     dbAll<ContactState>(
@@ -45,13 +53,17 @@ async function groupSnapshot(proposal: Proposal) {
         order: "contact_key.asc",
       }),
     ),
-    Promise.all((proposal.job_picks ?? [proposal.job_snapshot]).map(j => loadJob(j.id))),
+    Promise.all(jobs.map(j => loadJob(j.id))),
   ]);
-  if (!sameSnapshot(currentJob, proposal.job_picks ?? [proposal.job_snapshot]))
+  if (!sameSnapshot(currentJob, jobs))
     throw new ScoutError(
       "求人が更新されました。AI提案から作り直してください",
       409,
     );
+  if (proposal.delivery_kind === "newsletter") {
+    if (!proposal.newsletter_config) throw new ScoutError("配信内容を確認できません",409);
+    return { data, ...groupNewsletterCandidates(proposal.newsletter_config, data, locks) };
+  }
   return { data, ...(proposal.job_picks ? groupPickCandidates(data, locks) : groupCandidates(proposal.plan, currentJob[0], data, locks)) };
 }
 export async function createProposal(
@@ -95,8 +107,8 @@ export async function createProposal(
   });
   return readProposal(staff, rows[0].id);
 }
-export async function readProposal(staff: Staff, id: unknown) {
-  const proposal = await proposalById(staff, id);
+export async function readProposal(staff: Staff, id: unknown, delivery: DeliveryKind = "scout") {
+  const proposal = await proposalById(staff, id, delivery);
   const { groups, excluded } = await groupSnapshot(proposal);
   await db("scout_audit", {
     method: "POST",
@@ -105,6 +117,7 @@ export async function readProposal(staff: Staff, id: unknown) {
       event: "group_candidates_viewed",
       detail: {
         proposalId: proposal.id,
+        delivery,
         count: groups.reduce((n, g) => n + g.candidates.length, 0),
       },
     }),
@@ -118,8 +131,8 @@ type Selection = {
   subject: string;
   body: string;
 };
-export function validateSelections(value: unknown): Selection[] {
-  if (!Array.isArray(value) || !value.length || value.length > 20)
+export function validateSelections(value: unknown, channel: "email" | "sms" = "email"): Selection[] {
+  if (!Array.isArray(value) || !value.length || value.length > 300)
     throw new ScoutError("送信するグループを選択してください", 400);
   const seen = new Set<string>();
   const groups = new Set<string>();
@@ -144,7 +157,7 @@ export function validateSelections(value: unknown): Selection[] {
       return {
         groupId: v.groupId,
         candidateIds: v.candidateIds,
-        ...validateCopy(v.subject, v.body),
+        ...(channel === "sms" ? validateSmsCopy : validateCopy)(v.subject, v.body),
       };
     } catch (e) {
       throw new ScoutError((e as Error).message, 400);
@@ -155,14 +168,21 @@ export function validateSelections(value: unknown): Selection[] {
 export async function prepareBatch(
   staff: Staff,
   input: Record<string, unknown>,
+  delivery: DeliveryKind = "scout",
 ) {
-  const review = validateContactReview(input);
-  const selections = validateSelections(input.selections);
-  const proposal = await proposalById(staff, input.proposalId);
-  if (proposal.job_picks && review.contactPurpose !== "condition_inquiry")
+  if (delivery === "newsletter" && input.newsletterConfirmed !== true)
+    throw new ScoutError("配信対象と本文・他担当の対応状況を確認してください",400);
+  const review = delivery === "newsletter" ? {contactPurpose:"newsletter" as const, newsletterConfirmed:true as const,newsletterNoticeVersion:"2026-12-07-newsletter-v1"} : validateContactReview(input);
+  const proposal = await proposalById(staff, input.proposalId, delivery);
+  const channel = proposal.newsletter_config?.channel ?? "email";
+  const selections = validateSelections(input.selections, channel);
+  if (delivery === "scout" && proposal.job_picks && review.contactPurpose !== "condition_inquiry")
     throw new ScoutError("ピックアップは条件未確認の案内として記録します", 400);
-  const reasons = proposal.job_picks ? pickReasons(input.pickReasons, proposal.job_picks.length) : [];
+  const reasons = delivery === "scout" && proposal.job_picks ? pickReasons(input.pickReasons, proposal.job_picks.length) : [];
   const { data, groups } = await groupSnapshot(proposal);
+  const selectedIds = new Set(selections.flatMap(s=>s.candidateIds));
+  const sms = channel === "sms" ? await smsPreflight(data.candidates.filter(c=>selectedIds.has(c.id))) : null;
+  if (sms?.blocked.length) throw new ScoutError("既存SMSの停止・送信履歴で除外された方がいます。対象を再確認してください",409);
   const id = randomUUID(),
     expiresAt = new Date(Date.now() + 15 * 60000).toISOString();
   const messages: ScoutMessage[] = [],
@@ -177,11 +197,11 @@ export async function prepareBatch(
           409,
         );
       const candidate = data.candidates.find((c) => c.id === candidateId)!;
-      const keys = contactKeys(candidate);
+      const keys = channel === "sms" ? smsContactKeys(candidate) : contactKeys(candidate);
       if (keys.some((k) => contacts.has(k)))
         throw new ScoutError("同一連絡先が複数含まれています", 409);
       keys.forEach((k) => contacts.add(k));
-      const e = eligibility(
+      const e = (channel === "sms" ? smsEligibility : eligibility)(
         candidate,
         data.candidates,
         data.evidence,
@@ -198,6 +218,7 @@ export async function prepareBatch(
         expiresAt,
         review,
         proposal.job_picks ? { jobs: proposal.job_picks, reasons } : undefined,
+        channel, sms?.unitYen ?? null,
       );
       messages.push({
         ...draft.message,
@@ -212,30 +233,34 @@ export async function prepareBatch(
       id,
       staff_id: staff.id,
       proposal_id: proposal.id,
+      delivery_kind: delivery,
+      delivery_channel: channel,
+      label: proposal.newsletter_config?.title ?? null,
       total: messages.length,
       expires_at: expiresAt,
     },
     p_messages: messages,
     p_tokens: tokens,
   });
-  return readBatch(staff, id);
+  return readBatch(staff, id, delivery);
 }
-async function ownedBatch(staff: Staff, id: unknown) {
+async function ownedBatch(staff: Staff, id: unknown, delivery: DeliveryKind = "scout") {
   if (!uuid(id)) throw new ScoutError("送信グループを選択してください", 400);
   const batches = await db<ScoutBatch[]>(
-    `scout_batches?${new URLSearchParams({ id: `eq.${id}`, staff_id: `eq.${staff.id}`, limit: "1" })}`,
+    `scout_batches?${new URLSearchParams({ id: `eq.${id}`, staff_id: `eq.${staff.id}`, delivery_kind: `eq.${delivery}`, limit: "1" })}`,
   );
-  if (!batches[0]) throw new ScoutError("送信グループが見つかりません", 404);
+  if (!batches[0] || (batches[0].delivery_kind ?? "scout") !== delivery) throw new ScoutError("送信グループが見つかりません", 404);
   return batches[0];
 }
 const displayColumns =
-  "id,candidate_name,email,subject,from_email,reply_to,status,provider_id,created_at,sent_at,outcome,batch_index";
+  "id,delivery_channel,phone,sms_estimate,delivery_result,candidate_name,email,subject,from_email,reply_to,status,provider_id,created_at,sent_at,outcome,batch_index";
 export async function readBatchMessage(
   staff: Staff,
   batchId: unknown,
   messageId: unknown,
+  delivery: DeliveryKind = "scout",
 ) {
-  const batch = await ownedBatch(staff, batchId);
+  const batch = await ownedBatch(staff, batchId, delivery);
   if (!uuid(messageId)) throw new ScoutError("文面を選択してください", 400);
   const rows = await db<ScoutMessageView[]>(
     `scout_messages?${new URLSearchParams({ select: displayColumns + ",body", id: `eq.${messageId}`, batch_id: `eq.${batch.id}`, staff_id: `eq.${staff.id}`, limit: "1" })}`,
@@ -243,8 +268,8 @@ export async function readBatchMessage(
   if (!rows[0]) throw new ScoutError("文面が見つかりません", 404);
   return rows[0];
 }
-export async function readBatch(staff: Staff, id: unknown) {
-  const batch = await ownedBatch(staff, id);
+export async function readBatch(staff: Staff, id: unknown, delivery: DeliveryKind = "scout") {
+  const batch = await ownedBatch(staff, id, delivery);
   const messages = await dbAll<ScoutMessageView>(
     "scout_messages",
     new URLSearchParams({
@@ -256,12 +281,12 @@ export async function readBatch(staff: Staff, id: unknown) {
   );
   const first = messages.find((m) => m.status === "draft") || messages[0];
   if (first)
-    Object.assign(first, await readBatchMessage(staff, batch.id, first.id));
+    Object.assign(first, await readBatchMessage(staff, batch.id, first.id, delivery));
   return { batch, messages };
 }
 // 配送のたびに300人分の本文・同意原本をブラウザーへ再送しない。
-async function batchProgress(staff: Staff, id: string, messageId?: string) {
-  const batch = await ownedBatch(staff, id);
+async function batchProgress(staff: Staff, id: string, messageId?: string, delivery: DeliveryKind = "scout") {
+  const batch = await ownedBatch(staff, id, delivery);
   const messages = messageId
     ? await db<ScoutMessageView[]>(
         `scout_messages?${new URLSearchParams({ select: displayColumns, id: `eq.${messageId}`, batch_id: `eq.${id}`, staff_id: `eq.${staff.id}`, limit: "1" })}`,
@@ -269,18 +294,20 @@ async function batchProgress(staff: Staff, id: string, messageId?: string) {
     : [];
   return { batch, messages, partial: true as const };
 }
-export async function recentBatches(staff: Staff) {
+export async function recentBatches(staff: Staff, delivery: DeliveryKind = "scout") {
   return db<ScoutBatch[]>(
-    `scout_batches?${new URLSearchParams({ staff_id: `eq.${staff.id}`, order: "created_at.desc", limit: "30" })}`,
+    `scout_batches?${new URLSearchParams({ staff_id: `eq.${staff.id}`, delivery_kind: `eq.${delivery}`, order: "created_at.desc", limit: "30" })}`,
   );
 }
 export async function batchAction(
   staff: Staff,
   input: Record<string, unknown>,
+  delivery: DeliveryKind = "scout",
 ) {
   if (!uuid(input.batchId))
     throw new ScoutError("送信グループを選択してください", 400);
   const id = input.batchId;
+  await ownedBatch(staff, id, delivery);
   if (
     ["approve", "resume"].includes(String(input.action)) &&
     input.confirmed !== true
@@ -299,21 +326,20 @@ export async function batchAction(
           : "期限・状態が変わりました。送信一覧を確認してください",
         409,
       );
-    return readBatch(staff, id);
+    return readBatch(staff, id, delivery);
   }
   if (input.action !== "next")
     throw new ScoutError("操作を確認してください", 400);
-  if (process.env.SCOUT_SEND_ENABLED !== "true")
-    throw new ScoutError("実送信はまだ有効になっていません", 409);
+  assertDeliveryEnabled(delivery);
   assertScoutBatchAllowed(id);
   const reserve = await rpc<{ status: string; messageId?: string }>(
     "scout_batch_reserve",
     { p_id: id, p_staff: staff.id },
   );
   if (reserve.status !== "reserved" || !reserve.messageId)
-    return { ...(await batchProgress(staff, id)), step: reserve.status };
+    return { ...(await batchProgress(staff, id, undefined, delivery)), step: reserve.status };
   try {
-    const result = await sendDraft(staff, reserve.messageId, id);
+    const result = await sendDraft(staff, reserve.messageId, id, delivery);
     await rpc("scout_batch_finish_step", {
       p_id: id,
       p_staff: staff.id,
@@ -335,7 +361,7 @@ export async function batchAction(
     });
   }
   return {
-    ...(await batchProgress(staff, id, reserve.messageId)),
+    ...(await batchProgress(staff, id, reserve.messageId, delivery)),
     step: "processed",
   };
 }

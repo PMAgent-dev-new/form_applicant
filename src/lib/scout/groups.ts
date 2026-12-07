@@ -29,7 +29,7 @@ export type AiPlan = {
 export type GroupCandidate = Pick<
   Candidate,
   "id" | "name" | "email" | "role" | "region" | "qualifications" | "status"
-> & { reason: string };
+> & { reason: string; phone?: string };
 export type CandidateGroup = {
   id: string;
   label: string;
@@ -44,7 +44,9 @@ export type ContactState = {
 export type Proposal = {
   id: string;
   staff_id: string;
-  job_snapshot: ScoutJob;
+  job_snapshot: ScoutJob | null;
+  delivery_kind?: "scout" | "newsletter";
+  newsletter_config?: import("./newsletter").NewsletterConfig | null;
   job_picks?: ScoutJob[] | null;
   plan: AiPlan;
   model: string;
@@ -203,6 +205,9 @@ export function groupCandidates(
 export function groupPickCandidates(
   data: { candidates: Candidate[]; evidence: ConsentEvidence[]; suppressed: Set<string> },
   locks: ContactState[], now = Date.now(),
+  filter: (candidate: Candidate) => boolean = () => true,
+  check: typeof eligibility = eligibility,
+  keysFor: typeof contactKeys = contactKeys,
 ) {
   const blocked = new Set(locks.filter(l => ["sending", "unknown"].includes(l.message?.status || "") ||
     (l.last_sent_at && Date.parse(l.last_sent_at) > now - 168 * 3600000)).map(l => l.contact_key));
@@ -210,16 +215,16 @@ export function groupPickCandidates(
   const excluded = { consentOrStop: 0, recentOrUnknown: 0, duplicates: 0 };
   const candidates = [...data.candidates].sort((a,b)=>(b.appliedAt||"").localeCompare(a.appliedAt||"")||a.id.localeCompare(b.id));
   for (const c of candidates) {
-    if (!["リード", "掘り起こし", "ペンディング(紹介先待ち)"].includes(c.status)) continue;
-    if (!eligibility(c, data.candidates, data.evidence, data.suppressed, now).allowed) { excluded.consentOrStop++; continue; }
-    const keys = contactKeys(c);
+    if (!["リード", "掘り起こし", "ペンディング(紹介先待ち)"].includes(c.status) || !filter(c)) continue;
+    if (!check(c, data.candidates, data.evidence, data.suppressed, now).allowed) { excluded.consentOrStop++; continue; }
+    const keys = keysFor(c);
     if (keys.some(k => blocked.has(k))) { excluded.recentOrUnknown++; continue; }
     if (keys.some(k => seen.has(k))) { excluded.duplicates++; continue; }
     keys.forEach(k => seen.add(k));
     const role = SCOUT_ROLES.find(r => matchesRole(c.role,r)) || "職種未確認";
     const id = `picks|${role}`;
     if (!groups.has(id)) groups.set(id, {id, label: role, qualificationCheck: true, candidates: []});
-    groups.get(id)!.candidates.push({id:c.id,name:c.name,email:maskEmail(c.email),role:c.role,region:c.region,
+    groups.get(id)!.candidates.push({id:c.id,name:c.name,email:maskEmail(c.email),phone:c.phone?c.phone.slice(0,3)+"****"+c.phone.slice(-4):"",role:c.role,region:c.region,
       qualifications:c.qualifications,status:c.status,reason:`登録地域：${c.region||"未登録"}。求人との対応は担当者確認`});
   }
   return {groups:[...groups.values()],excluded};

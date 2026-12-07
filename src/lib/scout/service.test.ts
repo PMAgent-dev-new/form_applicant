@@ -223,7 +223,7 @@ describe("scout send boundary", () => {
       Object.entries(saved.candidate_snapshot).reverse(),
     ) as Candidate;
     saved.job_snapshot = Object.fromEntries(
-      Object.entries(saved.job_snapshot).reverse(),
+      Object.entries(saved.job_snapshot!).reverse(),
     ) as typeof job;
     expect((await sendDraft(staff, d.id)).status).toBe("accepted");
   });

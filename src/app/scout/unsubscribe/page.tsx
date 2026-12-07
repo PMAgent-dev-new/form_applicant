@@ -8,11 +8,11 @@ export default function UnsubscribePage() {
   return (
     <main className="scout-login">
       <div className="scout-brand">RIDE JOB</div>
-      <h1>{done ? "配信を停止しました" : "スカウトメールの配信停止"}</h1>
+      <h1>{done ? "配信を停止しました" : "求人案内の配信停止"}</h1>
       <p>
         {done
-          ? "このメールアドレスへのスカウトメールを停止しました。"
-          : "今後のスカウトメールを停止する場合は、下のボタンを押してください。"}
+          ? "この連絡先への求人案内・メルマガを停止しました。"
+          : "このリンクが届いたメールまたはSMSの求人案内・メルマガを停止します。別の連絡方法は、その案内のリンクから停止できます。"}
       </p>
       <p>お申し込み済みの応募・選考に必要な連絡は継続します。</p>
       {!done && (
@@ -33,7 +33,7 @@ export default function UnsubscribePage() {
               });
               if (!r.ok)
                 throw new Error(
-                  "配信停止を完了できませんでした。メールのリンクをご確認ください。",
+                  "配信停止を完了できませんでした。案内のリンクをご確認ください。",
                 );
               setDone(true);
               window.history.replaceState(null, "", window.location.pathname);
@@ -44,7 +44,7 @@ export default function UnsubscribePage() {
             }
           }}
         >
-          {busy ? "処理中…" : "スカウトメールを停止する"}
+          {busy ? "処理中…" : "配信を停止する"}
         </button>
       )}
       {error && (

@@ -10,6 +10,8 @@ export type Candidate = {
   appliedAt: string | null;
   consentDate: number | null;
   consentMethod: string;
+  smsStopped?: boolean;
+  smsStopKnown?: boolean;
   emailStopped: boolean;
   stopKnown: boolean;
   isTest: boolean;
@@ -41,6 +43,12 @@ export type Eligibility = {
   evidence?: ConsentEvidence;
 };
 export type ScoutMessage = {
+  delivery_kind?: "scout" | "newsletter";
+  delivery_channel?: "email" | "sms";
+  phone?: string | null;
+  recipient_key?: string;
+  sms_estimate?: {length:number;segments:number;unitYen:number|null;estimatedYen:number|null} | null;
+  delivery_result?: {status:string;deliveredAt:string|null;usageCount:number|null;checkedAt:string|null;refreshed?:boolean;acceptedAt?:string} | null;
   id: string;
   staff_id: string;
   candidate_id: string;
@@ -48,8 +56,8 @@ export type ScoutMessage = {
   candidate_snapshot: Candidate;
   email: string;
   contact_keys: string[];
-  job_id: string;
-  job_snapshot: ScoutJob;
+  job_id: string | null;
+  job_snapshot: ScoutJob | null;
   job_picks?: ScoutJob[] | null;
   subject: string;
   body: string;
@@ -71,6 +79,11 @@ export type ScoutMessage = {
 export type ScoutMessageView = Pick<
   ScoutMessage,
   | "id"
+  | "delivery_kind"
+  | "delivery_channel"
+  | "phone"
+  | "sms_estimate"
+  | "delivery_result"
   | "candidate_name"
   | "email"
   | "subject"

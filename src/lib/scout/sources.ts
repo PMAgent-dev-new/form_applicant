@@ -145,6 +145,7 @@ export async function loadCandidates(): Promise<Candidate[]> {
     "メール配信同意取得方法",
   ];
   const optional = [
+    "SMS配信停止フラグ",
     "Status",
     "ステータス",
     "都道府県",
@@ -208,6 +209,8 @@ export async function loadCandidates(): Promise<Candidate[]> {
                 : null,
             consentDate,
             consentMethod: fieldText(f["メール配信同意取得方法"]),
+            smsStopped: f["SMS配信停止フラグ"] === true,
+            smsStopKnown: schema.find(v=>v.field_name === "SMS配信停止フラグ")?.type === 7 && (f["SMS配信停止フラグ"] == null || typeof f["SMS配信停止フラグ"] === "boolean"),
             emailStopped: stop === true,
             stopKnown: stop == null || typeof stop === "boolean",
             isTest: /テスト|test/i.test(name),
@@ -244,19 +247,22 @@ export async function loadEvidence(): Promise<ConsentEvidence[]> {
 }
 
 export async function syncStop(email: string, all: Candidate[]): Promise<void> {
-  for (const c of all.filter(
-    (c) => normalizeEmail(c.email) === normalizeEmail(email) && !c.emailStopped,
-  )) {
+  await syncChannelStop(all.filter(c => normalizeEmail(c.email) === normalizeEmail(email)), "メール配信停止フラグ");
+}
+export async function syncSmsStop(phone: string, all: Candidate[]): Promise<void> {
+  const {mobileNumber} = await import("./newsletter-sms-policy");
+  const number = mobileNumber(phone);
+  if (!number) throw new ScoutError("SMS停止先を確認できません");
+  await syncChannelStop(all.filter(c => mobileNumber(c.phone) === number), "SMS配信停止フラグ");
+}
+async function syncChannelStop(records: Candidate[], field: string): Promise<void> {
+  for (const c of records) {
     const [base, id] = c.id.split(":") as [Base, string];
     await lark(base, `${bases[base].table}/records/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      body: JSON.stringify({ fields: { メール配信停止フラグ: true } }),
+      method: "PUT", body: JSON.stringify({ fields: { [field]: true } }),
     });
-    const readback = await lark(
-      base,
-      `${bases[base].table}/records/${encodeURIComponent(id)}`,
-    );
-    if (readback.record?.fields?.["メール配信停止フラグ"] !== true)
+    const readback = await lark(base, `${bases[base].table}/records/${encodeURIComponent(id)}`);
+    if (readback.record?.fields?.[field] !== true)
       throw new ScoutError("配信停止のLark反映を確認できません");
   }
 }
