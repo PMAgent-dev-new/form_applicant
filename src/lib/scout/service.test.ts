@@ -12,7 +12,7 @@ import { db, dbAll, rpc } from "./db";
 import { loadCandidates, loadEvidence, loadJob, syncStop } from "./sources";
 import { sendGmailMessage } from "@/lib/email/gmail-client";
 import { scoutSenderReady } from "./readiness";
-import { createDraft, sendDraft, unsubscribe } from "./service";
+import { createDraft, draftRecord, sendDraft, unsubscribe } from "./service";
 import {
   marketingConsentPayload,
   readMarketingConsent,
@@ -154,6 +154,22 @@ describe("scout send boundary", () => {
     await expect(sendDraft(staff, d.id)).rejects.toMatchObject({ status: 409 });
     expect(sendGmailMessage).not.toHaveBeenCalled();
   });
+  it("previews three signed job links and blocks secondary job changes before any send", async () => {
+    await draft();
+    const jobs=[job,{...job,id:"second",company:"二番目の企業"},{...job,id:"third",company:"三番目の企業"}];
+    const made=draftRecord(staff,c,{allowed:true,reasons:[]},job,{subject:"求人3選",body:"ご登録情報を参考に選びました。"},saved.expires_at,{contactPurpose:"condition_inquiry",conditionsConfirmed:false,inquiryConfirmed:true},{jobs,reasons:["登録地域の求人です。","近隣県の求人です。","同じ職種の求人です。"]});
+    saved={...saved,...made.message};
+    expect(saved.body.match(/engagement\/click/g)).toHaveLength(3);
+    expect(saved.body).toContain("【おすすめ求人3選】");expect(saved.body).toContain("応募条件・通勤可否を担当者が確認");
+    expect(saved.job_picks).toEqual(jobs);
+    vi.mocked(loadJob).mockImplementation(async id=>({...jobs.find(j=>j.id===id)!,...(id==="second"?{updatedAt:"changed"}:{})}));
+    await expect(sendDraft(staff,saved.id)).rejects.toMatchObject({status:409});
+    expect(sendGmailMessage).not.toHaveBeenCalled();
+    vi.mocked(loadJob).mockImplementation(async id=>jobs.find(j=>j.id===id)!);
+    vi.mocked(loadCandidates).mockResolvedValue([{...c,emailStopped:true}]);
+    await expect(sendDraft(staff,saved.id)).rejects.toMatchObject({status:409});
+    expect(sendGmailMessage).not.toHaveBeenCalled();
+  });
   it("sender authentication failure stops before reserving a contact or sending mail", async () => {
     const d = await draft();
     vi.mocked(scoutSenderReady).mockResolvedValue(false);
@@ -207,7 +223,7 @@ describe("scout send boundary", () => {
       Object.entries(saved.candidate_snapshot).reverse(),
     ) as Candidate;
     saved.job_snapshot = Object.fromEntries(
-      Object.entries(saved.job_snapshot).reverse(),
+      Object.entries(saved.job_snapshot!).reverse(),
     ) as typeof job;
     expect((await sendDraft(staff, d.id)).status).toBe("accepted");
   });

@@ -353,13 +353,13 @@ export default function GroupComposer({
                   </p>
                 )}
                 <div className="scout-job">
-                  <strong>{view.proposal.job_snapshot.title}</strong>
+                  <strong>{view.proposal.job_snapshot!.title}</strong>
                   <p>
-                    {view.proposal.job_snapshot.company} /{" "}
-                    {view.proposal.job_snapshot.region}
+                    {view.proposal.job_snapshot!.company} /{" "}
+                    {view.proposal.job_snapshot!.region}
                   </p>
                   <a
-                    href={view.proposal.job_snapshot.url}
+                    href={view.proposal.job_snapshot!.url}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -378,7 +378,7 @@ export default function GroupComposer({
                     ))}
                   </ul>
                   <pre className="scout-mail">
-                    {view.proposal.job_snapshot.requirements?.replace(
+                    {view.proposal.job_snapshot!.requirements?.replace(
                       /<[^>]*>/g,
                       " ",
                     ) || "求人詳細をご確認ください"}

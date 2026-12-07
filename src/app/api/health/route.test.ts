@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DEEP_CHECK_PROFILES, GET, findMissingEnvGroups, resolveExpectedColumnsGroups } from './route';
+import { GET } from './route';
+import { DEEP_CHECK_PROFILES, findMissingEnvGroups, resolveExpectedColumnsGroups } from './handler';
 
 function makeRequest(headers: Record<string, string> = {}) {
   return new NextRequest('https://ridejob.jp/api/health', { headers });

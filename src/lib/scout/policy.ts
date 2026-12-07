@@ -19,7 +19,7 @@ export const emailKey = (email: string) =>
   `email:${digest(normalizeEmail(email))}`;
 export const contactKeys = (c: Candidate) =>
   [
-    emailKey(c.email),
+    ...(validEmail(normalizeEmail(c.email)) ? [emailKey(c.email)] : []),
     ...(c.phone ? [`phone:${digest(normalizePhone(c.phone))}`] : []),
   ].sort();
 export const validEmail = (email: string) =>
@@ -60,6 +60,7 @@ export function verifiedConsent(
   e: ConsentEvidence,
   c: Candidate,
   now = Date.now(),
+  channel: "email" | "sms" = "email",
 ): boolean {
   const v = e.consent as Record<string, unknown> | null;
   if (
@@ -81,7 +82,7 @@ export function verifiedConsent(
     v.status !== "accepted" ||
     v.scope !== "job_updates" ||
     !Array.isArray(v.channels) ||
-    !v.channels.includes("email")
+    !v.channels.includes(channel)
   )
     return false;
   if (

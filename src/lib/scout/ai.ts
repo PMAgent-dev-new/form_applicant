@@ -71,6 +71,13 @@ export function buildClaudeRequest(job: ScoutJob, model: string) {
 export async function generatePlan(staff: Staff, job: ScoutJob) {
   const config = claudeConfig();
   const body = buildClaudeRequest(job, config.model);
+  return parseClaudeResponse(await requestClaude(staff, body), job, config.model);
+}
+
+// スカウトとメルマガで同じ月間枠を使用。入力上限も増やさない。
+export async function requestClaude(staff: Staff, body: string): Promise<ClaudeResponse> {
+  const config = claudeConfig();
+  if (Buffer.byteLength(body, "utf8") > 24000) throw new ScoutError("AI入力上限を超えました",400);
   // プロセス別ではなくDBで月間上限を確保。失敗・タイムアウトも消費し自動再試行しない。
   if (
     !(await rpc<boolean>("scout_ai_reserve", {
@@ -99,10 +106,10 @@ export async function generatePlan(staff: Staff, job: ScoutJob) {
   }
   if (!response.ok)
     throw new ScoutError("Claudeの接続・利用枠を確認してください");
-  return parseClaudeResponse(await response.json(), job, config.model);
+  return response.json();
 }
 
-type ClaudeResponse = {
+export type ClaudeResponse = {
   model?: string;
   stop_reason?: string;
   content?: { type?: string; name?: string; input?: unknown }[];
