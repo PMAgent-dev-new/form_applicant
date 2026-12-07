@@ -39,3 +39,37 @@ export function splitNotificationLines(lines: string[]): { remarks: string[]; si
     multi: rest.filter((l) => l.includes('\n')),
   };
 }
+
+/**
+ * 備考・1行・複数行を合わせて maxBytes に収める（従来の applicationNotificationText と同じ上限・同じ続きの注記）。
+ * 備考 → 1行 → 複数行 の順に残し、はみ出した分を切る。注記は最後に残った項目の末尾に付ける（その項目のセクションに留まる）。
+ */
+export function budgetNotificationParts(
+  parts: { remarks: string[]; single: string[]; multi: string[] },
+  maxBytes = 10000,
+): { remarks: string[]; single: string[]; multi: string[] } {
+  const encoder = new TextEncoder();
+  const bytes = (v: string) => encoder.encode(v).length;
+  const all = [...parts.remarks, ...parts.single, ...parts.multi];
+  if (bytes(all.join('\n')) <= maxBytes) return parts;
+  const suffix = '\n（続きはLark応募記録を確認）';
+  const budget = Math.max(0, maxBytes - bytes(suffix));
+  const kept: string[] = [];
+  let used = 0;
+  for (const line of all) {
+    const sep = kept.length ? 1 : 0;
+    if (used + sep + bytes(line) <= budget) { kept.push(line); used += sep + bytes(line); continue; }
+    let part = '', b = used + sep;
+    for (const ch of line) { const n = bytes(ch); if (b + n > budget) break; b += n; part += ch; }
+    if (part) kept.push(part);
+    break;
+  }
+  if (kept.length) kept[kept.length - 1] += suffix; else kept.push(suffix.trimStart());
+  const nRemarks = Math.min(kept.length, parts.remarks.length);
+  const nSingle = Math.min(kept.length - nRemarks, parts.single.length);
+  return {
+    remarks: kept.slice(0, nRemarks),
+    single: kept.slice(nRemarks, nRemarks + nSingle),
+    multi: kept.slice(nRemarks + nSingle),
+  };
+}

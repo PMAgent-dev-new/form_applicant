@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSectionedNotification, splitNotificationLines } from './lark-notify-format';
+import { budgetNotificationParts, formatSectionedNotification, splitNotificationLines } from './lark-notify-format';
 
 describe('formatSectionedNotification', () => {
   it('見出しごとに空行で区切り、空のセクションは出さない', () => {
@@ -36,5 +36,23 @@ describe('splitNotificationLines', () => {
       single: ['Instagram投稿: https://x', '見出し: h'],
       multi: ['本文: a\nb'],
     });
+  });
+});
+
+describe('budgetNotificationParts', () => {
+  const bytes = (v: string) => new TextEncoder().encode(v).length;
+  it('上限内ならそのまま返す', () => {
+    const parts = { remarks: ['応募時備考: a'], single: ['見出し: b'], multi: ['本文: c\nd'] };
+    expect(budgetNotificationParts(parts)).toEqual(parts);
+  });
+  it('3つを合わせて上限に収め、備考→1行→複数行の順に残す', () => {
+    const long = 'あ'.repeat(3000); // 9,000 バイト
+    const parts = { remarks: [`応募時備考: ${long}`], single: [`見出し: ${long}`], multi: [`本文: ${long}\n${long}`] };
+    const out = budgetNotificationParts(parts);
+    expect(bytes([...out.remarks, ...out.single, ...out.multi].join('\n'))).toBeLessThanOrEqual(10000);
+    expect(out.remarks).toEqual(parts.remarks);
+    expect(out.single[0].startsWith('見出し: ')).toBe(true);
+    expect(out.single[0].endsWith('（続きはLark応募記録を確認）')).toBe(true);
+    expect(out.multi).toEqual([]);
   });
 });
