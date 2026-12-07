@@ -20,7 +20,7 @@ import {
   resolveApplicationSourceMasterName,
   resolveJobCategoryMasterName,
 } from '@/lib/lark-masters';
-import { enrichApplication, applicationNotificationLines, applicationNotificationText } from '@/lib/application-enrichment';
+import { enrichApplication, applicationNotificationLines } from '@/lib/application-enrichment';
 import { resolveApplicationCatalogCreative } from '@/lib/larkBase';
 import { sendMetaCapiLead } from '@/lib/meta/capi';
 import { sendOpenAiConversion } from '@/lib/openai/capi';
@@ -41,6 +41,7 @@ import { describeError } from '@/lib/describe-error';
 import { findRecentRecordByPhone } from '@/lib/larkBase';
 import { markSubmissionVaultNotified, saveToSubmissionVault } from '@/lib/submissionVault';
 import { neutralizeLarkTags } from '@/lib/lark-text';
+import { budgetNotificationParts, formatSectionedNotification, splitNotificationLines } from '@/lib/lark-notify-format';
 import { isLarkWebhookAccepted, type LarkWebhookResult } from '@/lib/larkWebhookResult';
 import { createSubmissionObservability } from '@/lib/submission-observability';
 import { normalizeApplicationContext } from '@/lib/application-context';
@@ -1117,19 +1118,35 @@ export async function POST(request: NextRequest) {
               `実際の応募求人ID: ${submissionData.appliedJobId || '取得できず'}`,
             ].join('\n')
           : '';
-        const messageContent = `
-${title}
--------------------------
-流入元: ${utmDisplay}
-${notificationLines.length ? `${applicationNotificationText(notificationLines)}\n` : ''}${catalogDisplay ? `${catalogDisplay}\n` : ''}生年月日: ${formData.birthDate || '未入力'}
-年齢: ${ageDisplay}
-氏名: ${formData.fullName || '未入力'} (${formData.fullNameKana || '未入力'})
-郵便番号: ${formData.postalCode || '未入力'}
-地域: ${locationDisplay}
-${additionalFields ? `${additionalFields}\n` : ''}電話番号: ${formData.phoneNumber || '未入力'}
-メールアドレス: ${formData.email || '未入力'}
--------------------------
-        `.trim();
+        // 応募者 → 希望・資格 → 流入元・広告 の順に、見出しと空行で区切る（2026-12-07）。
+        // 各行の「ラベル: 値」は従来のまま。広告の本文など複数行のものは最後に回す。
+        // 広告欄の上限（10,000 バイト）は、備考・1行・複数行を合わせて1回だけかける（従来と同じ）。
+        const ad = budgetNotificationParts(splitNotificationLines(notificationLines));
+        const messageContent = formatSectionedNotification(title, [
+          {
+            heading: '応募者',
+            lines: [
+              `氏名: ${formData.fullName || '未入力'} (${formData.fullNameKana || '未入力'})`,
+              `年齢: ${ageDisplay}`,
+              `生年月日: ${formData.birthDate || '未入力'}`,
+              `電話番号: ${formData.phoneNumber || '未入力'}`,
+              `メールアドレス: ${formData.email || '未入力'}`,
+              `郵便番号: ${formData.postalCode || '未入力'}`,
+              `地域: ${locationDisplay}`,
+              ...ad.remarks,
+            ],
+          },
+          { heading: '希望・資格', lines: [additionalFields] },
+          {
+            heading: '流入元・広告',
+            lines: [
+              `流入元: ${utmDisplay}`,
+              ...ad.single,
+              catalogDisplay,
+              ...ad.multi,
+            ],
+          },
+        ]);
 
         const larkPayload = {
           msg_type: 'text',
