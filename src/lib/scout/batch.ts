@@ -331,7 +331,7 @@ export async function batchAction(
   if (input.action !== "next")
     throw new ScoutError("操作を確認してください", 400);
   assertDeliveryEnabled(delivery);
-  assertScoutBatchAllowed(id);
+  assertScoutBatchAllowed(id, delivery);
   const reserve = await rpc<{ status: string; messageId?: string }>(
     "scout_batch_reserve",
     { p_id: id, p_staff: staff.id },

@@ -196,7 +196,7 @@ export async function createDraft(
 export async function sendDraft(staff: Staff, id: string, batchId?: string, delivery: DeliveryKind = "scout") {
   const config = scoutConfig();
   assertDeliveryEnabled(delivery);
-  assertScoutBatchAllowed(batchId);
+  assertScoutBatchAllowed(batchId, delivery);
   const cooldown = SCOUT_COOLDOWN_HOURS;
   if (!/^[0-9a-f-]{36}$/i.test(id))
     throw new ScoutError("送信IDが正しくありません", 400);

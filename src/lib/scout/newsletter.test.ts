@@ -6,6 +6,7 @@ import { clickToken, verifyClickToken, trackedDestination } from "./engagement";
 import { emailKey } from "./policy";
 import { readMarketingConsent, marketingConsentPayload } from "@/lib/marketing-consent";
 import type {Candidate,ConsentEvidence} from "./types";
+import { assertScoutBatchAllowed } from "./config";
 const now=Date.parse("2026-12-07T00:00:00Z");
 const c:Candidate={id:"driver:recExample",name:"見本 太郎",email:"example@example.test",phone:"09012345678",role:"タクシー",region:"埼玉県",qualifications:"普通免許",status:"リード",appliedAt:"2026-12-01",consentDate:now-86400000,consentMethod:"応募フォーム",stopKnown:true,emailStopped:false,smsStopKnown:true,smsStopped:false,isTest:false};
 const e:ConsentEvidence={source:"form_applicant/applicants",submissionId:"example",email:c.email,phone:c.phone,recordedAt:"2026-12-01T00:00:00Z",isTest:false,consent:readMarketingConsent(marketingConsentPayload("register"),{receivedAt:"2026-12-01T00:00:00Z",pageUrl:"https://ridejob.jp/entry",email:c.email,phone:c.phone})};
@@ -15,6 +16,17 @@ it("normalizes only Japanese mobile numbers and shares contact keys",()=>{
  expect(mobileNumber("＋８１ ９０-１２３４-５６７８")).toBe(c.phone);
  expect(mobileNumber("0312345678")).toBeNull();expect(mobileNumber("090<script>12345678")).toBeNull();
  expect(smsContactKeys(c)).toContain(emailKey(c.email));expect(smsContactKeys(c)).toContain(phoneKey(c.phone));
+});
+it("keeps pilot restrictions separate for scout and newsletter without relaxing either configured list",()=>{
+ const scout="10000000-0000-4000-8000-000000000001",newsletter="10000000-0000-4000-8000-000000000002";
+ vi.stubEnv("SCOUT_SEND_BATCH_ID",scout);vi.stubEnv("NEWSLETTER_SEND_BATCH_ID",undefined);
+ expect(()=>assertScoutBatchAllowed(newsletter,"scout")).toThrow();
+ expect(()=>assertScoutBatchAllowed(newsletter,"newsletter")).not.toThrow();
+ vi.stubEnv("NEWSLETTER_SEND_BATCH_ID",newsletter);
+ expect(()=>assertScoutBatchAllowed(scout,"newsletter")).toThrow();
+ expect(()=>assertScoutBatchAllowed(newsletter,"newsletter")).not.toThrow();
+ expect(()=>assertScoutBatchAllowed(scout,"scout")).not.toThrow();
+ vi.stubEnv("NEWSLETTER_SEND_BATCH_ID","");expect(()=>assertScoutBatchAllowed(newsletter,"newsletter")).toThrow();
 });
 it("requires original SMS consent and stops across every record of the phone, independently of email",()=>{
  expect(smsEligibility(c,[c],[e],new Set(),now).allowed).toBe(true);
