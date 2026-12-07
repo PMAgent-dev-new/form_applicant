@@ -4,6 +4,7 @@ import { createBaseRecord, isLarkBaseConfigured } from "@/lib/larkBase";
 import { joinPersonName, normalizePersonName } from "@/lib/person-name";
 import { saveToSubmissionVault } from "@/lib/submissionVault";
 import { neutralizeLarkTags } from '@/lib/lark-text';
+import { formatSectionedNotification } from '@/lib/lark-notify-format';
 import { isLarkWebhookAccepted, type LarkWebhookResult } from '@/lib/larkWebhookResult';
 import { recordSubmissionAfterResponse, type SubmissionRecord } from '@/lib/submissionLedger';
 import { readPrivacyConsent, PRIVACY_CONSENT_ERROR, privacyConsentMemo } from '@/lib/privacy-consent';
@@ -147,22 +148,25 @@ export async function POST(req: Request) {
       process.env.LARK_WEBHOOK_URL;
 
     if (webhookUrl) {
-      const textLines: string[] = [
+      // 見出しと空行で区切る（2026-12-07）。各行の「ラベル: 値」は従来のまま。
+      const text = formatSectionedNotification(
         baseSaveFailed
           ? "⚠️Base未登録（手入力が必要）【2027新卒 鈑金塗装職LP / Gulliver】会社説明会のお申し込みが届きました"
           : "【2027新卒 鈑金塗装職LP / Gulliver】会社説明会のお申し込みが届きました",
-        `お名前: ${name}`,
-        `メール: ${email}`,
-        tel ? `電話: ${tel}` : undefined,
-        area ? `希望エリア: ${area}` : undefined,
-        "経路: /entry/gulliver/newgraduate (BP / 2027新卒)",
-      ].filter((line): line is string => typeof line === "string");
-
-      // Base に入っていないときは、後から退避行・手入力した行と突き合わせる鍵が要る。
-      if (baseSaveFailed) {
-        textLines.push(`受付ID: ${submissionId}`, `Base 未登録の理由: ${baseSaveFailed}`);
-      }
-      const payload = { msg_type: "text", content: { text: neutralizeLarkTags(textLines.join("\n")) } };
+        [
+          {
+            heading: "申込者",
+            lines: [`お名前: ${name}`, `メール: ${email}`, tel ? `電話: ${tel}` : "", area ? `希望エリア: ${area}` : ""],
+          },
+          { heading: "経路", lines: ["経路: /entry/gulliver/newgraduate (BP / 2027新卒)"] },
+          // Base に入っていないときは、後から退避行・手入力した行と突き合わせる鍵が要る。
+          {
+            heading: "Base 未登録",
+            lines: baseSaveFailed ? [`受付ID: ${submissionId}`, `Base 未登録の理由: ${baseSaveFailed}`] : [],
+          },
+        ],
+      );
+      const payload = { msg_type: "text", content: { text: neutralizeLarkTags(text) } };
       // 台帳に残す通知（実際に送る本文）。送れたかは下で更新する。
       const ledgerNotification = { text: payload.content.text, sent: false, via: "webhook" };
       ledger.notification = ledgerNotification;
