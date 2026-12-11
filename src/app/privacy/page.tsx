@@ -139,7 +139,7 @@ export default function PrivacyPolicy() {
             <Image className="mb-5 w-1/4 sm:w-1/6 md:w-[150px] inline-block" src="/images/ride_logo.svg" alt="Footer Logo" width={150} height={40}/>
           </div>
           <div className="flex flex-col md:flex-row justify-around items-center text-center md:text-left text-xs mb-3 space-y-2 md:space-y-0">
-            <a href="https://pmagent.jp/" className="text-white hover:underline">運営会社について</a>
+            <a href="https://www.pmagent.jp/" className="text-white hover:underline">運営会社について</a>
             <a href={`${BASE_PATH}/privacy`} className="text-white hover:underline">プライバシーポリシー</a>
           </div>
           <div className="text-center mt-3">

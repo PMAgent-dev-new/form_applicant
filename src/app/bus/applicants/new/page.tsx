@@ -300,7 +300,7 @@ export default function BusApplicationComplete() {
             priority
           />
           <nav className="flex flex-col gap-3 text-base font-medium">
-            <Link href="https://pmagent.jp/" target="_blank" rel="noopener noreferrer" className="hover:opacity-80">
+            <Link href="https://www.pmagent.jp/" target="_blank" rel="noopener noreferrer" className="hover:opacity-80">
               運営会社について
             </Link>
             <Link href="/privacy" className="hover:opacity-80">

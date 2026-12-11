@@ -64,7 +64,7 @@ export default function CoupangPage() {
           <footer className="mt-8 rounded-lg bg-[#1e3a8a]/95 py-5 text-white backdrop-blur-sm">
             <div className="container mx-auto px-4">
               <div className="mb-3 flex flex-col items-center justify-around space-y-2 text-center text-xs md:flex-row md:space-y-0 md:text-left">
-                <a href="https://pmagent.jp/" className="text-white hover:underline">
+                <a href="https://www.pmagent.jp/" className="text-white hover:underline">
                   運営会社について
                 </a>
                 <a href={`${BASE_PATH}/privacy`} className="text-white hover:underline">
