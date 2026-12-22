@@ -43,11 +43,11 @@ export async function verifyPortalRequest(req: Request): Promise<PortalClaim> {
 }
 
 export async function consumePortalClaim(c: PortalClaim): Promise<Staff> {
-  const result = await rpc<Staff | null>("scout_portal_auth", {
+  const result = await rpc<Staff | null>(c.purpose === "interview" ? "interview_portal_auth" : "scout_portal_auth", {
     p_staff: c.id, p_email: c.email, p_session: c.session,
     p_nonce: c.nonce, p_issued: new Date(c.at).toISOString(),
     p_policy: SCOUT_POLICY_VERSION,
   });
-  if (!result?.id || result.id !== c.id) throw denied("live_identity");
+  if (!result?.id || result.id !== c.id || result.email !== c.email) throw denied("live_identity");
   return result;
 }

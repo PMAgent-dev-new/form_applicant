@@ -46,10 +46,22 @@ test("only the signed dedicated route, live staff and Google auth are allowed", 
   expect((await POST(bad)).status).toBe(401);
   vi.mocked(rpc).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...staff, email: "other@example.test" });
   expect((await POST(request())).status).toBe(401);
-  expect((await POST(request(undefined, { email: "other@example.test" }))).status).toBe(403);
+  expect((await POST(request())).status).toBe(401);
   vi.stubEnv("SCOUT_AUTH_MODE", "cookie");
   expect((await POST(request())).status).toBe(403);
   expect(db).not.toHaveBeenCalled();
+});
+test("authorized interview-only staff can send without changing the CC list", async () => {
+  const editor = { ...staff, email: "editor@example.test" };
+  vi.mocked(rpc).mockResolvedValueOnce(editor);
+  vi.mocked(db).mockResolvedValueOnce([msg]).mockResolvedValueOnce([{ id }]);
+  expect((await POST(request(undefined, editor))).status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith("interview_portal_auth", expect.objectContaining({ p_email: editor.email }));
+  expect(db).toHaveBeenCalledWith(expect.stringContaining("staff_email=eq.editor%40example.test"), expect.anything());
+  expect(sendGmailMessage).toHaveBeenCalledWith(expect.objectContaining({
+    from: "user0@example.test", replyTo: "user0@example.test",
+    cc: ["user1@example.test", "user2@example.test", "user3@example.test", "user4@example.test", "user5@example.test"],
+  }));
 });
 test.each([{id,envelope:"mismatch"},{ id: "bad" }, { id, email: "other@example.test" }])("rejects invalid payload", async input => {
   expect((await POST(request(input))).status).toBe(400);

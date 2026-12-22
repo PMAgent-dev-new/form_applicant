@@ -11,11 +11,10 @@ type Message = { email: string; subject: string; body: string; html: string };
 
 export async function POST(req: NextRequest) {
   return protectedHandler(req, async (staff) => {
-    // Deployment-only sender and five fixed CCs. Only the first two are operators.
+    // Deployment-only sender and five fixed CCs. Operator access is checked by interview_portal_auth.
     const [from,...cc]=(process.env.INTERVIEW_MAIL_ADDRESSES || '').split(',');
     if(cc.length!==5 || new Set([from,...cc]).size!==6 || ![from,...cc].every(validEmail))
       return json({error:'unconfigured'},503);
-    if (!cc.slice(0,2).includes(staff.email)) return json({ error: "forbidden" }, 403);
     const input = await readInput(req, 256);
     const { id } = input;
     if (Object.keys(input).length !== 2 || input.envelope!==createHash("sha256").update(JSON.stringify([from,...cc])).digest("hex") || typeof id !== "string" || !uuid.test(id))
