@@ -6,6 +6,7 @@ import FormCard from './FormCard';
 import FingerHint, { FINGER_HINT_RIGHT_OF_TARGET } from './FingerHint';
 import PersonNameFields from './PersonNameFields';
 import StepProgressBar from './StepProgressBar';
+import { useNameCardLeaveTracking } from '../hooks/useNameCardLeaveTracking';
 import type { FormData, FormErrors, JobCountResult } from '../types';
 
 type NameInputCardProps = {
@@ -38,6 +39,8 @@ export default function NameInputCard({
   isActive,
   progress,
 }: NameInputCardProps) {
+  useNameCardLeaveTracking(isActive, formData);
+
   const isLastNameFilled = formData.lastName.trim().length > 0;
   const isFirstNameFilled = formData.firstName.trim().length > 0;
   const isFullNameKanaFilled = formData.fullNameKana.trim().length > 0;
