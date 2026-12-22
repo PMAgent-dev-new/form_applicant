@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { db, rpc } from "@/lib/scout/db";
 import { sendGmailMessage } from "@/lib/email/gmail-client";
+import * as policy from "@/lib/scout/policy";
 import { POST } from "./route";
 
 vi.mock("@/lib/scout/db", () => ({ db: vi.fn(), rpc: vi.fn() }));
@@ -37,7 +38,7 @@ beforeEach(() => {
   vi.mocked(rpc).mockResolvedValue(staff);
   vi.mocked(sendGmailMessage).mockResolvedValue({ messageId: "provider" });
 });
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 test("only the signed dedicated route, live staff and Google auth are allowed", async () => {
   expect((await POST(request(undefined, { purpose: undefined }))).status).toBe(403);
@@ -54,7 +55,7 @@ test("only the signed dedicated route, live staff and Google auth are allowed", 
 test("authorized interview-only staff can send without changing the CC list", async () => {
   const editor = { ...staff, email: "editor@example.test" };
   vi.mocked(rpc).mockResolvedValueOnce(editor);
-  vi.mocked(db).mockResolvedValueOnce([msg]).mockResolvedValueOnce([{ id }]);
+  vi.mocked(db).mockResolvedValueOnce([msg]).mockResolvedValueOnce([msg]).mockResolvedValueOnce([{ id }]);
   expect((await POST(request(undefined, editor))).status).toBe(200);
   expect(rpc).toHaveBeenCalledWith("interview_portal_auth", expect.objectContaining({ p_email: editor.email }));
   expect(db).toHaveBeenCalledWith(expect.stringContaining("staff_email=eq.editor%40example.test"), expect.anything());
@@ -74,7 +75,12 @@ test("atomic claim has expiry and staff filters, only one concurrent request sen
   vi.mocked(db).mockImplementation(async (path, init) => {
     const q = new URLSearchParams(path.split("?")[1]);
     expect(path.startsWith("interview_queue?")).toBe(true);
-    expect(init?.method).toBe("PATCH");
+    if (!init) {
+      expect(q.get("select")).toBe("email");
+      expect(q.get("status")).toBe("eq.reserved");
+      return [msg];
+    }
+    expect(init.method).toBe("PATCH");
     expect(q.get("staff_email")).toBe("eq." + staff.email);
     expect(q.get("id")).toBe("eq." + id);
     const patch = JSON.parse(String(init?.body));
@@ -101,12 +107,12 @@ test("atomic claim has expiry and staff filters, only one concurrent request sen
 });
 test.each([{ email: "a@example.test,b@example.test" }, { email: "USER5@example.test" },
   { subject: "text\r\nBcc: a@example.test" }, { email: "a@example.test\n" }])("rejects unsafe mail", async fields => {
-  vi.mocked(db).mockResolvedValueOnce([{ ...msg, ...fields }]).mockResolvedValueOnce([{ id }]);
+  vi.mocked(db).mockResolvedValueOnce([msg]).mockResolvedValueOnce([{ ...msg, ...fields }]).mockResolvedValueOnce([{ id }]);
   expect((await POST(request())).status).toBe(503);
   expect(sendGmailMessage).not.toHaveBeenCalled();
 });
 test.each(["gmail", "db"])("fail closed after %s uncertainty", async failure => {
-  vi.mocked(db).mockResolvedValueOnce([msg]);
+  vi.mocked(db).mockResolvedValueOnce([msg]).mockResolvedValueOnce([msg]);
   if (failure === "gmail") vi.mocked(sendGmailMessage).mockRejectedValueOnce(new Error("private"));
   else vi.mocked(db).mockRejectedValueOnce(new Error("private"));
   vi.mocked(db).mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([]);
@@ -116,4 +122,54 @@ test.each(["gmail", "db"])("fail closed after %s uncertainty", async failure => 
   expect(JSON.parse(String(vi.mocked(db).mock.calls.at(-1)?.[1]?.body))).toEqual({ ...cleared, status: "unknown" });
   expect((await POST(request())).status).toBe(409);
   expect(sendGmailMessage).toHaveBeenCalledTimes(1);
+});
+
+const extraCc = "additional@example.test";
+const required = { ...msg, email: "required@example.test" };
+function extended(extra: string) {
+  const addresses = [...process.env.INTERVIEW_MAIL_ADDRESSES!.split(","), extra];
+  return { id, extraCc: extra, envelope: createHash("sha256").update(JSON.stringify(addresses)).digest("hex") };
+}
+function mockApprovedPair() {
+  const digest = policy.digest;
+  vi.spyOn(policy, "digest").mockImplementation(value => {
+    if (value === required.email) return "be1c122eec16802ea631dfb91e076885e07c90167c390f9727c0d7b2039bf2dd";
+    if (value === JSON.stringify([required.email, extraCc])) return "4b5c019e10d56d4a97d2c6e477df29862348013de117c846d0927b1231c369be";
+    return digest(value);
+  });
+}
+test("only the approved pair extends the fixed CC list", async () => {
+  mockApprovedPair();
+  vi.mocked(db).mockResolvedValueOnce([required]).mockResolvedValueOnce([required]).mockResolvedValueOnce([{ id }]);
+  expect((await POST(request(extended(extraCc)))).status).toBe(200);
+  expect(sendGmailMessage).toHaveBeenCalledWith(expect.objectContaining({
+    to: required.email, cc: [...process.env.INTERVIEW_MAIL_ADDRESSES!.split(",").slice(1), extraCc],
+  }));
+});
+test("reject absent or incorrect CC before acquiring the reservation", async () => {
+  mockApprovedPair();
+  for (const [row, input] of [
+    [required, { id, envelope }], [{ ...required, email: required.email.toUpperCase() }, { id, envelope }],
+    [required, extended("other@example.test")], [msg, extended(extraCc)],
+  ] as const) {
+    vi.mocked(db).mockResolvedValueOnce([row]);
+    expect((await POST(request(input))).status).toBe(400);
+  }
+  expect(vi.mocked(db).mock.calls.every(([, init]) => !init)).toBe(true);
+  expect(sendGmailMessage).not.toHaveBeenCalled();
+});
+test("reject malformed or unsigned CC extension before DB access", async () => {
+  for (const input of [
+    { id, envelope, extraCc }, { ...extended(extraCc), other: true },
+    { id, envelope, extraCc: null }, { id, envelope, extraCc: [extraCc] },
+    extended("USER2@example.test"), extended(extraCc + "\r\nBcc: other@example.test"),
+  ]) expect((await POST(request(input))).status).toBe(400);
+  expect(db).not.toHaveBeenCalled();
+});
+test("recipient changed between preview and claim is never sent", async () => {
+  mockApprovedPair();
+  vi.mocked(db).mockResolvedValueOnce([required]).mockResolvedValueOnce([msg]).mockResolvedValueOnce([{ id }]);
+  expect((await POST(request(extended(extraCc)))).status).toBe(503);
+  expect(sendGmailMessage).not.toHaveBeenCalled();
+  expect(JSON.parse(String(vi.mocked(db).mock.calls.at(-1)?.[1]?.body))).toEqual({ ...cleared, status: "unknown" });
 });
