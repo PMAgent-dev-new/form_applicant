@@ -10,7 +10,7 @@ const denied = (reason: string) => {
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SCOUT_POLICY_VERSION = "2026-11-25-scout-v1";
-export type PortalClaim = { v: 1; id: string; email: string; session: string; at: number; nonce: string; method: string; target: string; body: string };
+export type PortalClaim = { purpose?: "interview"; v: 1; id: string; email: string; session: string; at: number; nonce: string; method: string; target: string; body: string };
 
 // The signature binds the exact request. A valid signature is still not a login:
 // consumePortalClaim checks the live portal session/role/consent in the database.

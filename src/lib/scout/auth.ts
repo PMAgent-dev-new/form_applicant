@@ -34,11 +34,15 @@ export async function readInput(req: NextRequest, maxLength = 16000) {
     throw new ScoutError("入力を確認してください", 400);
   }
 }
-export async function requireStaff(req: NextRequest): Promise<Staff> {
+export async function requireStaff(req: NextRequest, purpose?: "interview"): Promise<Staff> {
   const c = scoutConfig();
   if (process.env.SCOUT_AUTH_MODE === "pma_google") {
-    return consumePortalClaim(await verifyPortalRequest(req));
+    const claim = await verifyPortalRequest(req);
+    if (claim.purpose !== purpose)
+      throw new ScoutError("操作権限がありません", 403);
+    return consumePortalClaim(claim);
   }
+  if (purpose) throw new ScoutError("Googleログインが必要です", 403);
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   if (!token || token.length > 8000)
     throw new ScoutError("ログインしてください", 401);
@@ -122,9 +126,10 @@ export async function login(req: NextRequest) {
 export async function protectedHandler(
   req: NextRequest,
   fn: (staff: Staff) => Promise<NextResponse>,
+  purpose?: "interview",
 ) {
   try {
-    return await fn(await requireStaff(req));
+    return await fn(await requireStaff(req, purpose));
   } catch (e) {
     return safeError(e);
   }
