@@ -20,14 +20,17 @@ export function emptyNameFields(fields: NameCardFields): string {
 
 /**
  * 名前のカードを開いたままページを離れた（閉じた・別のアプリへ移った）とき、
- * どの欄が空だったかを `name_card_leave` で1回だけ送る。
+ * どの欄が空だったかを `name_card_leave` で送る。
  *
- * 名前のカードは姓・名・ふりがなが全部埋まるまで「次へ」を押せず、
- * 入力エラーが画面に出ない。このため止まった人がどの欄で止まったかは、
- * 離れた時点の空の欄でしか分からない。送るのは欄の名前だけで、入力された値は送らない。
+ * 名前のカードは姓・名・ふりがなが全部埋まるまで「次へ」を押せないので、
+ * 入力エラーはほとんど出ない。このため止まった人がどの欄で止まったかは、
+ * 離れた時点の空の欄で測る。送るのは欄の名前だけで、入力された値は送らない。
  *
- * 一時的にアプリを切り替えて戻った人も1回数えるので、進んだかどうかは
- * 同じカードの step_complete と合わせて読む。
+ * 離れるたびに見て、前に送った値と違うときだけ送り直す（同じ値は重ねない）。
+ * 欄は埋まる向きに進むので、1つの訪問で複数出たときは空の欄が少ない方が新しい。
+ * 一時的にアプリを切り替えて戻った人も数えるので、進んだかどうかは
+ * 同じページの次のカードの step_N_view と合わせて読む（GA4 の step_complete には
+ * カードの番号が付かないため使えない）。
  */
 export function useNameCardLeaveTracking(isActive: boolean, fields: NameCardFields) {
   const { lastName, firstName, fullNameKana } = fields;
@@ -39,11 +42,13 @@ export function useNameCardLeaveTracking(isActive: boolean, fields: NameCardFiel
 
   useEffect(() => {
     if (!isActive || typeof document === 'undefined') return;
-    let sent = false;
+    let lastSent: string | null = null;
     const handleVisibilityChange = () => {
-      if (sent || document.visibilityState !== 'hidden') return;
-      sent = true;
-      trackEvent('name_card_leave', { empty_fields: emptyNameFields(fieldsRef.current) });
+      if (document.visibilityState !== 'hidden') return;
+      const emptyFields = emptyNameFields(fieldsRef.current);
+      if (emptyFields === lastSent) return;
+      lastSent = emptyFields;
+      trackEvent('name_card_leave', { empty_fields: emptyFields });
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
