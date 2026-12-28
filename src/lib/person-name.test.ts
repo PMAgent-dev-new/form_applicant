@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { joinPersonName, normalizePersonName, personNameWarnings } from './person-name';
+import { KANA_NAME_WARNING_MESSAGES, joinPersonName, normalizePersonName, personNameWarnings } from './person-name';
 
 describe('normalizePersonName', () => {
   it.each([
@@ -47,6 +47,14 @@ describe('personNameWarnings', () => {
   it('姓の欄に空白があると注意する（氏名をまとめて入れている）', () => {
     expect(personNameWarnings('田中 順', '順').lastName).toBeDefined();
     expect(personNameWarnings('田中　順', '').lastName).toBeDefined();
+  });
+
+  it('ふりがなの2欄にも同じ判定を使い、ふりがなの文言で注意する', () => {
+    const dup = personNameWarnings('たなか', 'たなかじゅん', KANA_NAME_WARNING_MESSAGES);
+    expect(dup.firstName).toBe(KANA_NAME_WARNING_MESSAGES.firstName);
+    const joined = personNameWarnings('たなか じゅん', '', KANA_NAME_WARNING_MESSAGES);
+    expect(joined.lastName).toBe(KANA_NAME_WARNING_MESSAGES.lastName);
+    expect(personNameWarnings('たなか', 'じゅん', KANA_NAME_WARNING_MESSAGES)).toEqual({});
   });
 
   it('正しい入力・途中入力では注意しない', () => {

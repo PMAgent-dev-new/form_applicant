@@ -5,9 +5,11 @@ import { useEffect, useRef } from 'react';
 import type { FormData } from '../types';
 import { trackEvent } from '../utils/trackEvent';
 
-type NameCardFields = Pick<FormData, 'lastName' | 'firstName' | 'fullNameKana'>;
+type NameCardFields = Pick<FormData, 'lastName' | 'firstName' | 'lastNameKana' | 'firstNameKana'>;
 
-const NAME_CARD_FIELDS = ['lastName', 'firstName', 'fullNameKana'] as const;
+// 2026-12-28 にふりがなを2欄に分けた。それまでの値は 'fullNameKana' 1つ
+// （前後を比べるときは、旧 fullNameKana ≒ 新 lastNameKana か firstNameKana のどちらか）。
+const NAME_CARD_FIELDS = ['lastName', 'firstName', 'lastNameKana', 'firstNameKana'] as const;
 
 /**
  * 名前のカードで空のままの欄の名前を、決まった順にカンマでつなぐ（値は入れない）。
@@ -22,7 +24,7 @@ export function emptyNameFields(fields: NameCardFields): string {
  * 名前のカードを開いたままページを離れた（閉じた・別のアプリへ移った）とき、
  * どの欄が空だったかを `name_card_leave` で送る。
  *
- * 名前のカードは姓・名・ふりがなが全部埋まるまで「次へ」を押せないので、
+ * 名前のカードは姓・名・せい・めいが全部埋まるまで「次へ」を押せないので、
  * 入力エラーはほとんど出ない。このため止まった人がどの欄で止まったかは、
  * 離れた時点の空の欄で測る。送るのは欄の名前だけで、入力された値は送らない。
  *
@@ -33,12 +35,12 @@ export function emptyNameFields(fields: NameCardFields): string {
  * カードの番号が付かないため使えない）。
  */
 export function useNameCardLeaveTracking(isActive: boolean, fields: NameCardFields) {
-  const { lastName, firstName, fullNameKana } = fields;
+  const { lastName, firstName, lastNameKana, firstNameKana } = fields;
   // 離れた時点の値を読むため、入力のたびに購読し直さず ref で持つ。
-  const fieldsRef = useRef<NameCardFields>({ lastName, firstName, fullNameKana });
+  const fieldsRef = useRef<NameCardFields>({ lastName, firstName, lastNameKana, firstNameKana });
   useEffect(() => {
-    fieldsRef.current = { lastName, firstName, fullNameKana };
-  }, [lastName, firstName, fullNameKana]);
+    fieldsRef.current = { lastName, firstName, lastNameKana, firstNameKana };
+  }, [lastName, firstName, lastNameKana, firstNameKana]);
 
   useEffect(() => {
     if (!isActive || typeof document === 'undefined') return;

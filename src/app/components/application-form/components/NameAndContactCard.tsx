@@ -45,7 +45,8 @@ export default function NameAndContactCard({
 }: NameAndContactCardProps) {
   const isLastNameFilled = formData.lastName.trim().length > 0;
   const isFirstNameFilled = formData.firstName.trim().length > 0;
-  const isFullNameKanaFilled = formData.fullNameKana.trim().length > 0;
+  const isLastNameKanaFilled = formData.lastNameKana.trim().length > 0;
+  const isFirstNameKanaFilled = formData.firstNameKana.trim().length > 0;
   const isPhoneFilled = formData.phoneNumber.trim().length === 11;
   const isEmailFilled = formData.email.trim().length > 0;
 
@@ -56,8 +57,11 @@ export default function NameAndContactCard({
     if (!isFirstNameFilled) {
       return 'firstName';
     }
-    if (!isFullNameKanaFilled) {
-      return 'fullNameKana';
+    if (!isLastNameKanaFilled) {
+      return 'lastNameKana';
+    }
+    if (!isFirstNameKanaFilled) {
+      return 'firstNameKana';
     }
     if (!isEmailFilled) {
       return 'email';
@@ -120,26 +124,13 @@ export default function NameAndContactCard({
         onBlur={onBlur}
       />
 
-      <div className="mb-6 text-left">
-        <label className="font-bold mb-2.5 block text-gray-900">お名前(ふりがな)</label>
-        <div className="relative flex items-center gap-3">
-          <input
-            type="text"
-            id="fullNameKana"
-            name="fullNameKana"
-            placeholder="例: たなか じゅん"
-            className={`flex-1 rounded border p-3 pr-10 text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent ${errors.fullNameKana ? 'border-red-500' : 'border-gray-300'} ${formData.fullNameKana && !errors.fullNameKana ? 'text-gray-900' : ''}`}
-            value={formData.fullNameKana}
-            onChange={onChange}
-          />
-          <FingerHint
-            isVisible={firstIncompleteField === 'fullNameKana'}
-            size={40}
-            className={FINGER_HINT_RIGHT_OF_TARGET}
-          />
-        </div>
-        {errors.fullNameKana && <p className="text-red-500 text-xs mt-1">{errors.fullNameKana}</p>}
-      </div>
+      <PersonNameFields
+        kind="kana"
+        formData={formData}
+        errors={errors}
+        hintTarget={firstIncompleteField === 'lastNameKana' || firstIncompleteField === 'firstNameKana' ? firstIncompleteField : null}
+        onChange={onChange}
+      />
 
       <div className="mb-6 text-left">
         <label htmlFor="email" className="block mb-1 text-gray-900">

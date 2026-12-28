@@ -14,7 +14,7 @@ import { isValidEmail, isValidPhoneNumber, validateBirthDateCard, validateCard2,
 import { fetchJobCount, type JobCountParams } from '../utils/fetchJobCount';
 import { EMPTY_UTM_PARAMS, readAttribution, resolveUtmParams, type UtmParams } from '@/lib/attribution';
 import { readApplicationContext } from '@/lib/application-context';
-import { joinPersonName } from '@/lib/person-name';
+import { joinPersonName, normalizePersonName } from '@/lib/person-name';
 import { UD_RECEIPT_KEY, validateUdBirthDate } from '@/lib/ud-manufacturing';
 import { type MechanicRole } from '@/lib/mechanic-role';
 import { marketingConsentPayload, readMarketingAction } from '@/lib/marketing-consent';
@@ -39,6 +39,8 @@ const initialFormData: FormData = {
   lastName: '',
   firstName: '',
   fullName: '',
+  lastNameKana: '',
+  firstNameKana: '',
   fullNameKana: '',
   postalCode: '',
   prefectureId: '',
@@ -260,7 +262,7 @@ export function useApplicationFormState({ showLoadingScreen, imagesToPreload, va
         value = value.replace(/\D/g, '').slice(0, 8);
       }
 
-      if (name === 'fullNameKana') {
+      if (name === 'fullNameKana' || name === 'lastNameKana' || name === 'firstNameKana') {
         const nativeEvent = event.nativeEvent as (InputEvent & { isComposing?: boolean }) | undefined;
         const isComposing = nativeEvent?.isComposing ?? false;
         const isInsertCompositionText = nativeEvent?.inputType === 'insertCompositionText';
@@ -317,6 +319,12 @@ export function useApplicationFormState({ showLoadingScreen, imagesToPreload, va
           return { ...next, fullName: joinPersonName(next.lastName, next.firstName) };
         }
 
+        if (name === 'lastNameKana' || name === 'firstNameKana') {
+          // 送るふりがなは「せい めい」（半角スペース1つ）。氏名と同じ形にそろえる。
+          const next = { ...prev, [name]: value };
+          return { ...next, fullNameKana: joinPersonName(next.lastNameKana, next.firstNameKana) };
+        }
+
         return { ...prev, [name]: value };
       });
 
@@ -345,6 +353,9 @@ export function useApplicationFormState({ showLoadingScreen, imagesToPreload, va
         } else if (name === 'lastName' || name === 'firstName') {
           next[name] = '';
           next.fullName = '';
+        } else if (name === 'lastNameKana' || name === 'firstNameKana') {
+          next[name] = '';
+          next.fullNameKana = '';
         } else if (name in next) {
           next[name as keyof FormErrors] = '';
         }
@@ -383,22 +394,27 @@ export function useApplicationFormState({ showLoadingScreen, imagesToPreload, va
     [formOrigin, isFormDirty, loadJobCount, validateEmailInput, validatePhoneNumberInput, warmUpHiragana, validateBirth]
   );
 
-  // 姓・名の両方が入ったら、ふりがなを「せい めい」（半角スペース）で自動で入れる。
-  // /api/hiragana は結果の空白を除くので、姓と名は別々に変換してつなぐ。
-  // 片方でも変換できなければ入れない（手入力に任せる。失敗は変換フック側で計測される）。
+  // 姓（名）の欄を離れたら、その欄のふりがな（せい・めい）が空のときだけ自動で入れる。
+  // 姓と名は別々に変換する（/api/hiragana は結果の空白を除く）。手で入れた値は上書きしない。
+  // 変換できなければ入れない（手入力に任せる。失敗は変換フック側で計測される）。
   const handleNameBlur = useCallback(
     async (event: React.FocusEvent<HTMLInputElement>) => {
-      const { name } = event.target;
+      const { name, value } = event.target;
       if (name !== 'lastName' && name !== 'firstName') return;
-      const lastName = name === 'lastName' ? event.target.value : formData.lastName;
-      const firstName = name === 'firstName' ? event.target.value : formData.firstName;
-      if (!lastName.trim() || !firstName.trim() || formData.fullNameKana) return;
-      const [lastKana, firstKana] = await Promise.all([hiraganaConverter(lastName), hiraganaConverter(firstName)]);
-      if (lastKana && firstKana) {
-        setFormData((prev) => (prev.fullNameKana ? prev : { ...prev, fullNameKana: `${lastKana} ${firstKana}` }));
-      }
+      const kanaKey = name === 'lastName' ? 'lastNameKana' : 'firstNameKana';
+      const currentKana = name === 'lastName' ? formData.lastNameKana : formData.firstNameKana;
+      if (!value.trim() || currentKana) return;
+      const kana = await hiraganaConverter(value);
+      if (!kana) return;
+      setFormData((prev) => {
+        // 変換を待つ間に、ふりがなを手で入れた・漢字を直した場合はそのままにする
+        if (prev[kanaKey] || normalizePersonName(prev[name]) !== normalizePersonName(value)) return prev;
+        const next = { ...prev, [kanaKey]: kana };
+        return { ...next, fullNameKana: joinPersonName(next.lastNameKana, next.firstNameKana) };
+      });
+      setErrors((prev) => ({ ...prev, [kanaKey]: '', fullNameKana: '' }));
     },
-    [formData.lastName, formData.firstName, formData.fullNameKana, hiraganaConverter]
+    [formData.lastNameKana, formData.firstNameKana, hiraganaConverter]
   );
 
   const handleNextCard1 = useCallback(

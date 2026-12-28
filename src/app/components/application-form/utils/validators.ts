@@ -133,7 +133,10 @@ export const validateCard2 = (formData: FormData) => {
   return { isValid, errors };
 };
 
-type NameFields = Pick<FormData, 'fullName' | 'fullNameKana'> & Partial<Pick<FormData, 'lastName' | 'firstName'>>;
+type NameFields = Pick<FormData, 'fullName' | 'fullNameKana'>
+  & Partial<Pick<FormData, 'lastName' | 'firstName' | 'lastNameKana' | 'firstNameKana'>>;
+
+const HIRAGANA_NAME = /^[ぁ-んー\s]+$/;
 
 export const validateNameFields = (formData: NameFields) => {
   const errors: FormErrors = {};
@@ -154,7 +157,16 @@ export const validateNameFields = (formData: NameFields) => {
     errors.fullName = '氏名は必須です。';
     isValid = false;
   }
-  if (!formData.fullNameKana.trim() || !/^[ぁ-んー\s]+$/.test(formData.fullNameKana)) {
+  // ふりがなも同じく、せい・めいの2欄で入力した送信は欄ごとに確かめる（無い送信は従来どおり1欄で見る）。
+  if (typeof formData.lastNameKana === 'string' && !(formData.lastNameKana.trim() && HIRAGANA_NAME.test(formData.lastNameKana))) {
+    errors.lastNameKana = 'せいをひらがなで入力してください。';
+    isValid = false;
+  }
+  if (typeof formData.firstNameKana === 'string' && !(formData.firstNameKana.trim() && HIRAGANA_NAME.test(formData.firstNameKana))) {
+    errors.firstNameKana = 'めいをひらがなで入力してください。';
+    isValid = false;
+  }
+  if (!formData.fullNameKana.trim() || !HIRAGANA_NAME.test(formData.fullNameKana)) {
     errors.fullNameKana = 'ひらがなで入力してください。';
     isValid = false;
   }
