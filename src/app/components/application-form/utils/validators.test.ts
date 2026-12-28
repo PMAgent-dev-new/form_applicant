@@ -18,6 +18,8 @@ const emptyForm: FormData = {
   lastName: '',
   firstName: '',
   fullName: '',
+  lastNameKana: '',
+  firstNameKana: '',
   fullNameKana: '',
   postalCode: '',
   prefectureId: '',
@@ -84,15 +86,17 @@ describe('isValidEmail', () => {
 
 describe('validateNameFields', () => {
   it('accepts a hiragana reading', () => {
-    const result = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', fullNameKana: 'たなか たろう' }));
+    const result = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', lastNameKana: 'たなか', firstNameKana: 'たろう', fullNameKana: 'たなか たろう' }));
     expect(result.isValid).toBe(true);
     expect(result.errors).toEqual({});
   });
 
   it('rejects a katakana reading', () => {
-    const result = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', fullNameKana: 'タナカ タロウ' }));
+    const result = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', lastNameKana: 'タナカ', firstNameKana: 'タロウ', fullNameKana: 'タナカ タロウ' }));
     expect(result.isValid).toBe(false);
     expect(result.errors.fullNameKana).toBeDefined();
+    expect(result.errors.lastNameKana).toBeDefined();
+    expect(result.errors.firstNameKana).toBeDefined();
   });
 
   it('rejects a blank name', () => {
@@ -107,6 +111,20 @@ describe('validateNameFields', () => {
     expect(noFirst.isValid).toBe(false);
     expect(noFirst.errors.firstName).toBeDefined();
     expect(noFirst.errors.lastName).toBeUndefined();
+  });
+
+  it('せい・めいのどちらかが空なら止める', () => {
+    const noFirstKana = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', lastNameKana: 'たなか', firstNameKana: ' ', fullNameKana: 'たなか' }));
+    expect(noFirstKana.isValid).toBe(false);
+    expect(noFirstKana.errors.firstNameKana).toBeDefined();
+    expect(noFirstKana.errors.lastNameKana).toBeUndefined();
+  });
+
+  it('せいにひらがな以外があれば、その欄だけ止める', () => {
+    const result = validateNameFields(form({ lastName: '田中', firstName: '太郎', fullName: '田中 太郎', lastNameKana: 'タナカ', firstNameKana: 'たろう', fullNameKana: 'タナカ たろう' }));
+    expect(result.isValid).toBe(false);
+    expect(result.errors.lastNameKana).toBeDefined();
+    expect(result.errors.firstNameKana).toBeUndefined();
   });
 
   it('姓・名の無い送信（公開前の画面・サーバーでの再検証）は fullName で判定する', () => {

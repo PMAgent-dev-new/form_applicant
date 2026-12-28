@@ -24,20 +24,41 @@ export type PersonNameWarnings = {
   firstName?: string;
 };
 
+export type PersonNameWarningMessages = {
+  lastName: string;
+  firstName: string;
+};
+
+const KANJI_NAME_WARNING_MESSAGES: PersonNameWarningMessages = {
+  lastName: '姓の欄には苗字だけを入れてください。',
+  firstName: '名の欄には名前だけを入れてください。',
+};
+
+/** ふりがな（せい・めい）の2欄で使う注意の文言 */
+export const KANA_NAME_WARNING_MESSAGES: PersonNameWarningMessages = {
+  lastName: 'せいの欄には苗字のふりがなだけを入れてください。',
+  firstName: 'めいの欄には名前のふりがなだけを入れてください。',
+};
+
 /**
  * 入力の取り違えへの注意（応募は止めない）。
  * - 名の欄が姓で始まる（例: 姓=田中・名=田中順）→ 苗字の重複になる
  * - 姓の欄に空白が入っている（例: 姓=田中 順）→ 氏名をまとめて入れている
+ * ふりがなの2欄（せい・めい）にも同じ判定を使い、文言だけ替える。
  */
-export function personNameWarnings(lastName: unknown, firstName: unknown): PersonNameWarnings {
+export function personNameWarnings(
+  lastName: unknown,
+  firstName: unknown,
+  messages: PersonNameWarningMessages = KANJI_NAME_WARNING_MESSAGES,
+): PersonNameWarnings {
   const last = normalizePersonName(lastName);
   const first = normalizePersonName(firstName);
   const warnings: PersonNameWarnings = {};
   if (last.includes(' ')) {
-    warnings.lastName = '姓の欄には苗字だけを入れてください。';
+    warnings.lastName = messages.lastName;
   }
   if (last && first && first.replace(/ /g, '').startsWith(last.replace(/ /g, ''))) {
-    warnings.firstName = '名の欄には名前だけを入れてください。';
+    warnings.firstName = messages.firstName;
   }
   return warnings;
 }

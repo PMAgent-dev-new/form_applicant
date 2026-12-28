@@ -36,6 +36,10 @@ export type FormData = {
   lastName: string;
   firstName: string;
   fullName: string;
+  // ふりがなも「せい」「めい」の2欄で受け、fullNameKana は「せい めい」（半角スペース1つ）を入れる。
+  // 送信先が使うのは従来どおり fullNameKana。
+  lastNameKana: string;
+  firstNameKana: string;
   fullNameKana: string;
   postalCode: string;
   prefectureId: string;
@@ -54,6 +58,8 @@ export type FormErrors = {
   lastName?: string;
   firstName?: string;
   fullName?: string;
+  lastNameKana?: string;
+  firstNameKana?: string;
   fullNameKana?: string;
   postalCode?: string;
   prefectureId?: string;
